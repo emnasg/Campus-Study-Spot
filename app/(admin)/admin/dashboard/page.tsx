@@ -24,13 +24,29 @@
 // =============================================================================
 
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
+import { isAdminUser } from '@/lib/auth/roles';
+import { createClient } from '@/lib/supabase/server';
 
 export const metadata: Metadata = {
   title: 'Admin Dashboard',
   description: 'Admin-only dashboard for managing the application.',
 };
 
-export default function AdminDashboardPage() {
+export default async function AdminDashboardPage() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect('/login');
+  }
+
+  if (!isAdminUser(user)) {
+    redirect('/dashboard');
+  }
+
   return (
     <div className="px-4 py-10 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">

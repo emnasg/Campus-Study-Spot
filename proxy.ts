@@ -36,20 +36,65 @@
 // }
 // =============================================================================
 
-import { NextResponse } from 'next/server';
+import { createServerClient } from '@supabase/ssr';
+import { NextResponse, type NextRequest } from 'next/server';
+import { isAdminUser } from '@/lib/auth/roles';
+import { getSupabasePublicConfig } from '@/lib/supabase/config';
 
-// STUDENT: Replace this placeholder with your actual auth/RBAC logic.
-// This function currently does nothing — it passes all requests through.
-export function proxy(request: Request) {
-  // Example: Check for authentication before allowing access
-  // const cookieHeader = request.headers.get('cookie') || '';
-  // if (!cookieHeader.includes('session=')) {
-  //   return NextResponse.redirect(new URL('/login', request.url));
-  // }
-  return NextResponse.next();
+function createRedirectResponse(url: URL, response: NextResponse) {
+  const redirectResponse = NextResponse.redirect(url);
+
+  response.cookies.getAll().forEach(({ name, value, ...options }) => {
+    redirectResponse.cookies.set(name, value, options);
+  });
+
+  return redirectResponse;
 }
 
-// Currently applies to no routes. Update this matcher when you implement auth.
+export async function proxy(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+  const { supabaseUrl, supabaseAnonKey } = getSupabasePublicConfig();
+
+  let response = NextResponse.next({
+    request: {
+      headers: request.headers,
+    },
+  });
+
+  const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet) {
+        cookiesToSet.forEach(({ name, value, options }) => {
+          request.cookies.set(name, value);
+          response.cookies.set(name, value, options);
+        });
+      },
+    },
+  });
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const isProtectedUserRoute = pathname.startsWith('/dashboard') || pathname.startsWith('/profile');
+  const isAdminRoute = pathname.startsWith('/admin');
+
+  if ((isProtectedUserRoute || isAdminRoute) && !user) {
+    const loginUrl = new URL('/login', request.url);
+    loginUrl.searchParams.set('next', `${pathname}${search}`);
+    return createRedirectResponse(loginUrl, response);
+  }
+
+  if (isAdminRoute && user && !isAdminUser(user)) {
+    return createRedirectResponse(new URL('/dashboard', request.url), response);
+  }
+
+  return response;
+}
+
 export const config = {
-  matcher: [],
+  matcher: ['/dashboard/:path*', '/profile/:path*', '/admin/:path*'],
 };
