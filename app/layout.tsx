@@ -37,10 +37,10 @@ const inter = Inter({
 // See /docs/performance.md for more on metadata and SEO.
 export const metadata: Metadata = {
   title: {
-    default: '[Your App Name]',
-    template: '%s | [Your App Name]',
+    default: 'Campus Study Spot Finder',
+    template: '%s | Campus Study Spot Finder',
   },
-  description: '[Your app description — explain what your SaaS product does]',
+  description: 'Campus Study Spot Finder — find the best study spots on campus.',
 };
 
 export default function RootLayout({

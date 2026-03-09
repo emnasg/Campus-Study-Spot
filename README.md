@@ -1,4 +1,4 @@
-# [Your App Name]
+# Campus Study Spot Finder
 
 > **A Next.js SaaS Starter Template for Web Development Teams**
 
@@ -18,8 +18,8 @@ This repository is a starter template for your team project. It provides a fully
 
 ```bash
 # 1. Clone the repository
-git clone [your-repo-url]
-cd [your-repo-name]
+git clone https://github.com/NSCC-ITC-Winter2026-WEBD3031-700-MCa/project-campus-study-spot.git
+cd project-campus-study-spot
 
 # 2. Install dependencies
 pnpm install
