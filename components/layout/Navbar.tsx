@@ -30,10 +30,10 @@ export default function Navbar() {
           {/* --- Logo --- */}
           <Link href="/" className="flex items-center gap-2">
             <Image
-              src="/logo.svg"
-              alt="[Campus Study Spot Finder] logo"
-              width={120}
-              height={40}
+              src="/LogoCSTF.png"
+              alt="Campus Study Spot Finder logo"
+              width={240}
+              height={64}
               priority
             />
           </Link>
