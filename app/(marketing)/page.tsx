@@ -17,8 +17,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 export const metadata: Metadata = {
-  title: '[Your App Name] — [Your Tagline Here]',
-  description: '[Describe what your SaaS product does in 1-2 sentences for SEO]',
+  title: 'Campus Study Spot Finder — Find the perfect study spot on campus',
+  description:
+    'Discover the best study spots on campus with Campus Study Spot Finder. Find quiet places, group study areas, and more to enhance your learning experience.',
 };
 
 export default function HomePage() {

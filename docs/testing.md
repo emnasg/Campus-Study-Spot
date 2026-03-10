@@ -133,7 +133,7 @@ import { test, expect } from '@playwright/test';
 
 test('home page loads', async ({ page }) => {
   await page.goto('http://localhost:3000');
-  await expect(page).toHaveTitle(/Your App Name/);
+  await expect(page).toHaveTitle(/Campus Study Spot Finder/);
 });
 ```
 

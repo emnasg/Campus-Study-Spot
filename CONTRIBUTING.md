@@ -41,6 +41,16 @@ git push origin feat/your-feature-name
 
 # 5. Open a Pull Request on GitHub
 
+# Issue Claiming (Auto-Assign)
+
+Before starting work on an issue, comment on the issue with this exact phrase:
+
+`I would like to work on this please!`
+
+The workflow in `.github/workflows/assign-issue.yml` will attempt to auto-assign the issue to you.
+
+If assignment fails, continue your work on a branch and ask a maintainer to assign the issue manually.
+
 # 6. After PR is approved and merged, clean up
 git checkout main
 git pull origin main

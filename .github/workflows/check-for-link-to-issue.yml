@@ -30,8 +30,10 @@ jobs:
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: |
-          # Extract the issue number from the PR body or title (e.g., #123)
-          ISSUE_NUMBER=$(echo "$PR_BODY" | grep -oP '#\d+' | head -n 1 | sed 's/#//')
+          PR_BODY='${{ github.event.pull_request.body }}'
+
+          # Extract the first issue number from the PR body (e.g., #123)
+          ISSUE_NUMBER=$(printf '%s' "$PR_BODY" | grep -Eo '#[0-9]+' | head -n 1 | tr -d '#')
 
           # Check if a linked issue is found
           if [ -z "$ISSUE_NUMBER" ]; then
@@ -39,10 +41,8 @@ jobs:
             exit 1
           fi
 
-          # Check if the PR description contains one of the approved close keywords
-          KEYWORD_MATCH=$(echo "$PR_BODY" | grep -E -i '\b(close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved)\s+#'"${ISSUE_NUMBER}")
-
-          if [ -z "$KEYWORD_MATCH" ]; then
+          # Check if PR contains an approved close keyword for the extracted issue
+          if ! printf '%s' "$PR_BODY" | grep -Eiq "(close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved)[[:space:]]+#${ISSUE_NUMBER}"; then
             echo "PR does not contain a valid close keyword for the linked issue (e.g., 'closes #$ISSUE_NUMBER')."
             exit 1
           else

@@ -321,7 +321,7 @@ Follow `create-next-app` App Router conventions with minimal extensions:
   - Login/Signup CTA buttons
   - Mobile hamburger menu functional with Tailwind only (no JS dependencies)
 - Footer with:
-  - Placeholder copyright `© [Year] [Your App Name]`
+  - Placeholder copyright `© [Year] [Campus Study Spot Finder]`
   - Navigation links grouped by section
   - Social media placeholder links
 - Root layout wrapping all pages with Navbar and Footer
@@ -473,7 +473,7 @@ Include `app/api/README.md` directing students to `/docs/api-routes.md`.
 
 # Application
 NEXT_PUBLIC_APP_URL=http://localhost:3000
-NEXT_PUBLIC_APP_NAME=[Your App Name]
+NEXT_PUBLIC_APP_NAME=[Campus Study Spot Finder]
 
 # Add your project-specific environment variables below as you build
 ```
