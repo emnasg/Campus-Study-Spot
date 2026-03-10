@@ -1,4 +1,6 @@
-function getRequiredPublicEnv(value: string | undefined, name: string) {
+type SupabasePublicEnvName = 'NEXT_PUBLIC_SUPABASE_URL' | 'NEXT_PUBLIC_SUPABASE_ANON_KEY';
+
+function getRequiredPublicEnv(value: string | undefined, name: SupabasePublicEnvName) {
   if (!value) {
     throw new Error(
       `Missing required environment variable "${name}". Set it in .env.local for local development, or in your deployment environment variables.`
