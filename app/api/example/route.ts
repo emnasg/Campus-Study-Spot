@@ -20,30 +20,23 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import type { ExampleItem, ApiResponse, ApiError } from '@/types';
+import { createClient } from '@/lib/supabase/server';
 
-// --- Placeholder data ---
-// STUDENT: Replace this with real data from your database.
-// This in-memory array is for demonstration only — it resets on every server restart.
-const exampleItems: ExampleItem[] = [
-  {
-    id: '1',
-    title: 'Example Item One',
-    description: 'This is a placeholder item demonstrating the API response pattern.',
-    createdAt: new Date().toISOString(),
-  },
-  {
-    id: '2',
-    title: 'Example Item Two',
-    description: 'Another placeholder item. Replace these with real data from your database.',
-    createdAt: new Date().toISOString(),
-  },
-  {
-    id: '3',
-    title: 'Example Item Three',
-    description: 'A third placeholder item to demonstrate a collection response.',
-    createdAt: new Date().toISOString(),
-  },
-];
+interface ExampleItemRow {
+  id: string;
+  title: string;
+  description: string;
+  created_at: string;
+}
+
+function toExampleItem(row: ExampleItemRow): ExampleItem {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    createdAt: row.created_at,
+  };
+}
 
 /**
  * GET /api/example
@@ -52,10 +45,32 @@ const exampleItems: ExampleItem[] = [
  */
 export async function GET() {
   try {
-    // In a real app, you would fetch from your database here.
-    // Example with Supabase: const { data } = await supabase.from('items').select('*')
+    const supabase = await createClient();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      const errorResponse: ApiError = {
+        error: 'Unauthorized',
+        message: 'You must be signed in to view items',
+        statusCode: 401,
+      };
+      return NextResponse.json(errorResponse, { status: 401 });
+    }
+
+    const { data, error } = await supabase
+      .from('example_items')
+      .select('id, title, description, created_at')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      throw error;
+    }
+
     const response: ApiResponse<ExampleItem[]> = {
-      data: exampleItems,
+      data: (data ?? []).map(toExampleItem),
       message: 'Items retrieved successfully',
     };
 
@@ -80,15 +95,36 @@ export async function GET() {
  */
 export async function POST(request: NextRequest) {
   try {
-    // Parse the request body
-    const body = await request.json();
+    const supabase = await createClient();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
 
-    // --- Validation ---
-    // STUDENT: For production apps, consider using a validation library like Zod
-    // for more robust validation. Example:
-    //   const schema = z.object({ title: z.string().min(1), description: z.string() })
-    //   const validated = schema.parse(body)
-    if (!body.title || typeof body.title !== 'string') {
+    if (authError || !user) {
+      const errorResponse: ApiError = {
+        error: 'Unauthorized',
+        message: 'You must be signed in to create an item',
+        statusCode: 401,
+      };
+      return NextResponse.json(errorResponse, { status: 401 });
+    }
+
+    const body = await request.json().catch(() => null);
+
+    if (!body || typeof body !== 'object') {
+      const errorResponse: ApiError = {
+        error: 'Bad Request',
+        message: 'Request body must be valid JSON',
+        statusCode: 400,
+      };
+      return NextResponse.json(errorResponse, { status: 400 });
+    }
+
+    const title = typeof body.title === 'string' ? body.title.trim() : '';
+    const description = typeof body.description === 'string' ? body.description.trim() : '';
+
+    if (!title) {
       const errorResponse: ApiError = {
         error: 'Bad Request',
         message: 'Title is required and must be a string',
@@ -97,7 +133,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(errorResponse, { status: 400 });
     }
 
-    if (!body.description || typeof body.description !== 'string') {
+    if (!description) {
       const errorResponse: ApiError = {
         error: 'Bad Request',
         message: 'Description is required and must be a string',
@@ -106,17 +142,31 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(errorResponse, { status: 400 });
     }
 
-    // --- Create the item ---
-    // In a real app, you would insert into your database here.
-    const newItem: ExampleItem = {
-      id: String(Date.now()), // Use a proper UUID in production
-      title: body.title,
-      description: body.description,
-      createdAt: new Date().toISOString(),
-    };
+    const { data, error } = await supabase
+      .from('example_items')
+      .insert({
+        title,
+        description,
+        user_id: user.id,
+      })
+      .select('id, title, description, created_at')
+      .single();
+
+    if (error) {
+      if (error.code === '42501') {
+        const forbiddenResponse: ApiError = {
+          error: 'Forbidden',
+          message: 'You do not have permission to create this item',
+          statusCode: 403,
+        };
+        return NextResponse.json(forbiddenResponse, { status: 403 });
+      }
+
+      throw error;
+    }
 
     const response: ApiResponse<ExampleItem> = {
-      data: newItem,
+      data: toExampleItem(data as ExampleItemRow),
       message: 'Item created successfully',
     };
 
