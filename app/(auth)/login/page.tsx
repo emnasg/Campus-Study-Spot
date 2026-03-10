@@ -1,37 +1,61 @@
 // =============================================================================
 // LOGIN PAGE
 // =============================================================================
-// Login form UI — NO authentication logic is implemented.
+// Email/password login is implemented with Supabase Auth.
 //
-// STUDENT: You MUST implement authentication yourself. This is just a UI shell.
-//
-// What you need to do:
-//   1. Choose an auth provider (Supabase Auth, Firebase Auth, Clerk, NextAuth, etc.)
-//   2. Follow their documentation to implement the login flow
-//   3. Wire up the form submission to your auth provider's login method
-//   4. Handle errors (invalid credentials, network issues, etc.)
-//   5. Redirect to /dashboard on successful login
-//
-// This form currently does NOTHING when submitted. It only shows a console log.
+// Behavior:
+//   1. Submits credentials to Supabase
+//   2. Shows generic user-safe errors on auth failure
+//   3. Redirects authenticated users to /dashboard
 // =============================================================================
 
 'use client';
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { createClient } from '@/lib/supabase/client';
 
 export default function LoginPage() {
+  const router = useRouter();
   const [formData, setFormData] = useState({
     email: '',
     password: '',
   });
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // STUDENT: Replace this with your actual auth provider's login method
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    // TODO: STUDENT: Implement authentication login
-    console.log('Login attempted (not implemented yet):', formData.email);
-    alert('Authentication is not yet implemented. See the code comments for guidance.');
+    setErrorMessage(null);
+    setStatusMessage(null);
+    setIsSubmitting(true);
+
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.signInWithPassword({
+        email: formData.email,
+        password: formData.password,
+      });
+
+      if (error) {
+        console.error('Login error:', error);
+        setErrorMessage('Invalid email or password. Please try again.');
+        setStatusMessage('Login failed. Please try again.');
+        return;
+      }
+
+      setStatusMessage('Login successful. Redirecting to dashboard.');
+      router.push('/dashboard');
+      router.refresh();
+    } catch (error) {
+      console.error('Unexpected login error:', error);
+      setErrorMessage('An error occurred while attempting to log you in. Please try again.');
+      setStatusMessage('Login failed. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -45,6 +69,16 @@ export default function LoginPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="mt-8 space-y-6">
+          <p aria-live="polite" className="sr-only">
+            {statusMessage ?? ''}
+          </p>
+
+          {errorMessage ? (
+            <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+              {errorMessage}
+            </div>
+          ) : null}
+
           {/* Email */}
           <div>
             <label htmlFor="email" className="block text-sm font-medium text-foreground">
@@ -56,6 +90,7 @@ export default function LoginPage() {
               name="email"
               autoComplete="email"
               required
+              disabled={isSubmitting}
               value={formData.email}
               onChange={(e) => setFormData({ ...formData, email: e.target.value })}
               className="mt-2 block w-full rounded-lg border border-border bg-background px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
@@ -74,6 +109,7 @@ export default function LoginPage() {
               name="password"
               autoComplete="current-password"
               required
+              disabled={isSubmitting}
               value={formData.password}
               onChange={(e) => setFormData({ ...formData, password: e.target.value })}
               className="mt-2 block w-full rounded-lg border border-border bg-background px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
@@ -84,9 +120,10 @@ export default function LoginPage() {
           {/* Submit */}
           <button
             type="submit"
+            disabled={isSubmitting}
             className="w-full rounded-lg bg-primary px-4 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
-            Log in
+            {isSubmitting ? 'Logging in...' : 'Log in'}
           </button>
         </form>
 

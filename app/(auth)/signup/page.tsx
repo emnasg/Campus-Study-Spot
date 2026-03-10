@@ -1,47 +1,76 @@
 // =============================================================================
 // SIGNUP PAGE
 // =============================================================================
-// Signup form UI — NO authentication logic is implemented.
+// Email/password signup is implemented with Supabase Auth.
 //
-// STUDENT: You MUST implement authentication yourself. This is just a UI shell.
-//
-// What you need to do:
-//   1. Choose an auth provider (Supabase Auth, Firebase Auth, Clerk, NextAuth, etc.)
-//   2. Follow their documentation to implement the signup flow
-//   3. Wire up the form submission to your auth provider's signup method
-//   4. Add proper validation (password strength, matching passwords, etc.)
-//   5. Handle errors (email already exists, weak password, etc.)
-//   6. Redirect to /dashboard or show a verification message on success
-//
-// This form currently does NOTHING when submitted. It only shows a console log.
+// Behavior:
+//   1. Performs client-side password confirmation checks
+//   2. Creates users in Supabase and stores full_name metadata
+//   3. Shows generic user-safe errors on signup failure
+//   4. Redirects successful signups to /dashboard
 // =============================================================================
 
 'use client';
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { createClient } from '@/lib/supabase/client';
 
 export default function SignupPage() {
+  const router = useRouter();
   const [formData, setFormData] = useState({
     name: '',
     email: '',
     password: '',
     confirmPassword: '',
   });
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // STUDENT: Replace this with your actual auth provider's signup method
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMessage(null);
+    setStatusMessage(null);
 
-    // Basic client-side validation example
     if (formData.password !== formData.confirmPassword) {
-      alert('Passwords do not match.');
+      setErrorMessage('Passwords do not match.');
+      setStatusMessage('Signup failed because passwords do not match.');
       return;
     }
 
-    // TODO: STUDENT: Implement authentication signup
-    console.log('Signup attempted (not implemented yet):', formData.email);
-    alert('Authentication is not yet implemented. See the code comments for guidance.');
+    setIsSubmitting(true);
+
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.signUp({
+        email: formData.email,
+        password: formData.password,
+        options: {
+          data: {
+            full_name: formData.name,
+          },
+        },
+      });
+
+      if (error) {
+        console.error('Signup error:', error);
+        setErrorMessage('Signup failed. Please try again later.');
+        setStatusMessage('Signup failed. Please review your details and try again.');
+        return;
+      }
+
+      setStatusMessage('Signup successful. Redirecting to dashboard.');
+      router.push('/dashboard');
+      router.refresh();
+    } catch (error) {
+      console.error('Unexpected signup error:', error);
+      setErrorMessage('Signup failed. Please try again later.');
+      setStatusMessage('Signup failed. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -55,6 +84,16 @@ export default function SignupPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="mt-8 space-y-6">
+          <p aria-live="polite" className="sr-only">
+            {statusMessage ?? ''}
+          </p>
+
+          {errorMessage ? (
+            <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+              {errorMessage}
+            </div>
+          ) : null}
+
           {/* Name */}
           <div>
             <label htmlFor="name" className="block text-sm font-medium text-foreground">
@@ -66,6 +105,7 @@ export default function SignupPage() {
               name="name"
               autoComplete="name"
               required
+              disabled={isSubmitting}
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               className="mt-2 block w-full rounded-lg border border-border bg-background px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
@@ -84,6 +124,7 @@ export default function SignupPage() {
               name="email"
               autoComplete="email"
               required
+              disabled={isSubmitting}
               value={formData.email}
               onChange={(e) => setFormData({ ...formData, email: e.target.value })}
               className="mt-2 block w-full rounded-lg border border-border bg-background px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
@@ -102,6 +143,7 @@ export default function SignupPage() {
               name="password"
               autoComplete="new-password"
               required
+              disabled={isSubmitting}
               value={formData.password}
               onChange={(e) => setFormData({ ...formData, password: e.target.value })}
               className="mt-2 block w-full rounded-lg border border-border bg-background px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
@@ -120,6 +162,7 @@ export default function SignupPage() {
               name="confirmPassword"
               autoComplete="new-password"
               required
+              disabled={isSubmitting}
               value={formData.confirmPassword}
               onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
               className="mt-2 block w-full rounded-lg border border-border bg-background px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
@@ -130,9 +173,10 @@ export default function SignupPage() {
           {/* Submit */}
           <button
             type="submit"
+            disabled={isSubmitting}
             className="w-full rounded-lg bg-primary px-4 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
-            Create account
+            {isSubmitting ? 'Creating account...' : 'Create account'}
           </button>
         </form>
 
