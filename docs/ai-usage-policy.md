@@ -43,25 +43,35 @@ Teams may use other AI tools (ChatGPT, Claude, Cursor, etc.) but must:
 Complete this agreement as a team during initial setup (SETUP.md Step 6):
 
 ```
-┌──────────────────────────────────────────────────────────────┐
-│                    TEAM AI AGREEMENT                         │
-│                                                              │
-│  Our team agrees to use: [tool/model name]                   │
-│                                                              │
-│  We will use it for:                                         │
-│  - [specific use cases, e.g., code generation, debugging]    │
-│  - [e.g., writing tests, documentation]                      │
-│                                                              │
-│  We will NOT use it for:                                     │
-│  - Git operations (commits, pushes, PRs, merges, etc.)       │
-│  - [any other team-specific restrictions]                    │
-│                                                              │
-│  Agreed by:                                                  │
-│  - [Name] — [Date]                                           │
-│  - [Name] — [Date]                                           │
-│  - [Name] — [Date]                                           │
-│  - [Name] — [Date]                                           │
-└──────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────────────────────┐
+│                    TEAM AI AGREEMENT                                               │
+│                                                                                    │
+│ Our team agrees to use: GPT-5.3-Codex & mistral-7b-instruct                        │
+│                                                                                    │
+│ We will use them for:                                                              │
+│                                                                                    │
+│ GPT-5.3-Codex:                                                                     │
+│ - Code generation                                                                  │
+│ - Debugging                                                                        │
+│ - Creating test cases                                                              │
+│ - Writing documentation                                                            │
+│ - Asking questions (explain concepts or patterns)                                  │
+│ through Github copilot (in VScode)                                                 │
+│                                                                                    │
+│ Mistral-7b-instruct:                                                               │
+│ - The LLM used for paid AI features of the app                                     │
+│ - AI recommendation to find the best study spaces based on user data               │
+│ - Predict when each study space will be busy or quiet based on past usage patterns │
+│                                                                                    │
+│ We will NOT use them for:                                                          │
+│ - Git operations (commits, pushes, PRs, merges, etc.)                              │
+│                                                                                    │
+│ Agreed by:                                                                         │
+│ Darius Naugler — 2026-03-09                                                        │
+│ Emmanuel Asiegbu — 2026-03-09                                                      │
+│ Allura Langille — 2026-03-09                                                       │
+│ Noah Jennex — 2026-03-09                                                           │
+└────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 Replace the bracketed text with your team's actual decisions and save this file.
