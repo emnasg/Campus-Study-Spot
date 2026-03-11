@@ -40,11 +40,9 @@ One team member takes the **Maintainer** role on the GitHub repository. This per
 
 **Document this decision:**
 
-- Who is the Maintainer? **\*\***\_\_\_**\*\***
-- Date decided: **\*\***\_\_\_**\*\***
-
-The remaining team members will have **Write** access to contribute code.
-
+- Maintainer: Emmanuel Asiegbu
+- Date decided: 2026-03-03
+- All other team members have **Write** access
 ## Step 4: Branch Protection on `main`
 
 The **instructor** configures branch protection on the `main` branch for all project repositories. This ensures all code goes through pull request review before merging.
