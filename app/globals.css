@@ -57,9 +57,35 @@
 }
 */
 
-/* --- Base Styles --- */
+/* Active manual-toggle dark mode (uses same values as the block above) */
+:root[data-theme='dark'] {
+  /* Applies when JS sets data-theme="dark" on <html>. */
+  --background: #0a0a0a; /* Dark background token. */
+  --foreground: #ededed; /* Dark foreground/text token. */
+  --primary: #3b82f6; /* Dark mode primary brand token. */
+  --primary-foreground: #ffffff; /* Text color on primary surfaces. */
+  --muted: #262626; /* Muted background token for cards/controls. */
+  --muted-foreground: #a3a3a3; /* Muted text token. */
+  --border: #404040; /* Border token for dark UI. */
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
+  /* Base page styles. */
+  background: var(--background); /* Uses theme background token. */
+  color: var(--foreground); /* Uses theme foreground token. */
   font-family: var(--font-inter), Arial, Helvetica, sans-serif;
+}
+
+.theme-toggle {
+  /* Theme button styling. */
+  position: fixed; /* Keeps button visible while scrolling. */
+  bottom: 16px; /* Place below main content to avoid navbar overlap. */
+  right: 16px; /* Horizontal placement from right. */
+  z-index: 40; /* Sits above content but below high-priority UI like navbars. */
+  border: 1px solid var(--border); /* Theme-aware border. */
+  background: var(--muted); /* Theme-aware button background. */
+  color: var(--foreground); /* Theme-aware button text color. */
+  border-radius: 10px; /* Rounded corners. */
+  padding: 0.5rem 0.75rem; /* Button spacing. */
+  cursor: pointer; /* Pointer cursor on hover. */
 }
