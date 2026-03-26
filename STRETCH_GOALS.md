@@ -58,7 +58,9 @@ This is a categorized checklist of stretch goals — things worth building beyon
 
 ## 4. Backend, API & Data
 
-- [ ] **Zod input validation on all API routes** — every POST/PUT/PATCH route validates its request body against a Zod schema and returns `400` with structured field errors on failure
+- [x] **Zod input validation on all API routes** — every POST/PUT/PATCH route validates its request body against a Zod schema and returns `400` with structured field errors on failure
+	Completed: Added Zod validation in `app/api/example/route.ts` for POST writes.
+	How it works: Invalid payloads return `400` with structured `fieldErrors`; tests cover success and failure paths.
 - [ ] **OpenAPI / Swagger documentation** — generate or hand-author an OpenAPI 3.x spec for all API routes; serve interactive Swagger UI at `/api/docs`
 - [ ] **API versioning** — structure at least one route namespace under `/api/v1/` and document the versioning strategy
 - [ ] **Server Actions** — replace at least two client-side `fetch` calls with Next.js Server Actions; document the tradeoffs vs route handlers in a code comment
@@ -155,9 +157,15 @@ This is a categorized checklist of stretch goals — things worth building beyon
 ## 13. SEO & Discoverability
 
 - [x] **Per-page metadata** — every page has a unique `title`, `description`, and `og:image` defined via the Next.js Metadata API; no pages share identical metadata
+	Completed: Added unique route metadata for auth and contact routes by using server wrappers for client components.
+	How it works: Route-level metadata exports are now present and aligned to UX terminology and product positioning.
 - [ ] **Dynamic Open Graph images** — generate per-page OG images dynamically using `next/og` (`ImageResponse`); used on at least three distinct page types
-- [ ] **XML sitemap** — generate a dynamic `sitemap.xml` at `/sitemap.xml` listing all publicly accessible pages
-- [ ] **`robots.txt`** — serve a `robots.txt` that correctly disallows crawling of authenticated and admin routes
+- [x] **XML sitemap** — generate a dynamic `sitemap.xml` at `/sitemap.xml` listing all publicly accessible pages
+	Completed: Added `app/sitemap.ts`.
+	How it works: Public marketing/auth routes are included with explicit priorities and change frequencies.
+- [x] **`robots.txt`** — serve a `robots.txt` that correctly disallows crawling of authenticated and admin routes
+	Completed: Added `app/robots.ts`.
+	How it works: Crawlers are blocked from `/dashboard`, `/profile`, `/admin`, and `/api` while public routes remain discoverable.
 - [ ] **Structured data (JSON-LD)** — add appropriate Schema.org JSON-LD markup to at least two page types (e.g. `Product`, `Organization`, `BreadcrumbList`)
 
 ---
@@ -231,4 +239,6 @@ This is a categorized checklist of stretch goals — things worth building beyon
 - [ ] **JSDoc comments on all exports** — every exported function, component, hook, and type has a JSDoc comment describing its purpose, parameters, and return value
 - [ ] **VS Code workspace settings** — add a `.vscode/settings.json` with recommended formatter, linter, and TypeScript settings pre-configured for this project; document in `SETUP.md`
 - [ ] **Husky pre-push hook** — add a `pre-push` hook that runs `pnpm type-check` and `pnpm test -- --run` before allowing a push; document in `CONTRIBUTING.md`
-- [ ] **Architectural Decision Records (ADRs)** — document at least five significant technical decisions your team made in `/docs/decisions/` using the lightweight ADR format (context → decision → consequences)
+- [x] **Architectural Decision Records (ADRs)** — document at least five significant technical decisions your team made in `/docs/decisions/` using the lightweight ADR format (context → decision → consequences)
+  - Completed: Added ADRs `0002` to `0005` alongside existing `0001`.
+  - How it works: Each ADR follows the required context -> decision -> consequences format.

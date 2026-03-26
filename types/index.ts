@@ -39,4 +39,5 @@ export interface ApiError {
   error: string;
   message: string;
   statusCode: number;
+  fieldErrors?: Record<string, string[] | undefined>;
 }

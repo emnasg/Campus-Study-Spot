@@ -21,6 +21,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { ExampleItem, ApiResponse, ApiError } from '@/types';
 import { createClient } from '@/lib/supabase/server';
+import { z } from 'zod';
+
+const createExampleItemSchema = z.object({
+  title: z.string().trim().min(1, 'Title is required'),
+  description: z.string().trim().min(1, 'Description is required'),
+});
 
 interface ExampleItemRow {
   id: string;
@@ -121,26 +127,21 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(errorResponse, { status: 400 });
     }
 
-    const title = typeof body.title === 'string' ? body.title.trim() : '';
-    const description = typeof body.description === 'string' ? body.description.trim() : '';
+    const parsedBody = createExampleItemSchema.safeParse(body);
 
-    if (!title) {
-      const errorResponse: ApiError = {
-        error: 'Bad Request',
-        message: 'Title is required and must be a string',
-        statusCode: 400,
-      };
-      return NextResponse.json(errorResponse, { status: 400 });
+    if (!parsedBody.success) {
+      return NextResponse.json(
+        {
+          error: 'Bad Request',
+          message: 'Validation failed',
+          statusCode: 400,
+          fieldErrors: parsedBody.error.flatten().fieldErrors,
+        },
+        { status: 400 }
+      );
     }
 
-    if (!description) {
-      const errorResponse: ApiError = {
-        error: 'Bad Request',
-        message: 'Description is required and must be a string',
-        statusCode: 400,
-      };
-      return NextResponse.json(errorResponse, { status: 400 });
-    }
+    const { title, description } = parsedBody.data;
 
     const { data, error } = await supabase
       .from('example_items')

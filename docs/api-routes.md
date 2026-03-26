@@ -114,6 +114,39 @@ export async function GET() {
 | 404  | Not Found             | Resource doesn't exist                 |
 | 500  | Internal Server Error | Something went wrong on the server     |
 
+## Request Validation Standard (Zod)
+
+For all `POST`, `PUT`, and `PATCH` handlers, validate request bodies with Zod.
+
+```typescript
+import { z } from 'zod';
+
+const createSchema = z.object({
+  title: z.string().trim().min(1, 'Title is required'),
+});
+
+const parsed = createSchema.safeParse(body);
+
+if (!parsed.success) {
+  return NextResponse.json(
+    {
+      error: 'Bad Request',
+      message: 'Validation failed',
+      statusCode: 400,
+      fieldErrors: parsed.error.flatten().fieldErrors,
+    },
+    { status: 400 }
+  );
+}
+```
+
+Use this shape for validation errors so frontend forms can map messages by field:
+
+- `error`
+- `message`
+- `statusCode`
+- `fieldErrors`
+
 ## Adding a New Route
 
 1. Create a new directory under `app/api/`: `app/api/your-route/`
