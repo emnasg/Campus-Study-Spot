@@ -23,6 +23,115 @@ export interface ExampleItem {
   createdAt: string;
 }
 
+export type SpotType = 'standard' | 'premium';
+export type SpotStatus = 'available' | 'pending_approval' | 'reserved' | 'in_use' | 'maintenance';
+
+export interface Spot {
+  id: string;
+  adminOwnerId: string;
+  title: string;
+  location: string;
+  capacity: number;
+  spotType: SpotType;
+  experienceFeatures: string[];
+  restrictions: string[];
+  extensionAllowed: boolean;
+  extensionTicketCost: number;
+  openFrom: string;
+  openUntil: string;
+  status: SpotStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type BookingType = 'solo' | 'group';
+export type BookingStatus =
+  | 'pending_approval'
+  | 'reserved'
+  | 'in_use'
+  | 'completed'
+  | 'canceled'
+  | 'expired';
+
+export interface Booking {
+  id: string;
+  spotId: string;
+  studentId: string;
+  bookingType: BookingType;
+  captainId: string | null;
+  approvedMembersCount: number;
+  approvalDeadline: string | null;
+  startTime: string;
+  endTime: string;
+  wasExtended: boolean;
+  ticketsUsed: number;
+  status: BookingStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type InviteStatus = 'pending' | 'approved' | 'declined';
+
+export interface BookingMember {
+  bookingId: string;
+  memberId: string;
+  inviteStatus: InviteStatus;
+  approvedAt: string | null;
+  createdAt: string;
+}
+
+export type SubscriptionPlan = 'free' | 'premium';
+export type SubscriptionStatus = 'active' | 'trialing' | 'past_due' | 'canceled' | 'incomplete';
+
+export interface Subscription {
+  id: string;
+  studentId: string;
+  plan: SubscriptionPlan;
+  status: SubscriptionStatus;
+  providerCustomerId: string | null;
+  providerSubscriptionId: string | null;
+  currentPeriodStart: string | null;
+  currentPeriodEnd: string | null;
+  canceledAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TicketBundle {
+  id: string;
+  bundleName: string;
+  ticketsInBundle: number;
+  platformPriceCents: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudentTicketBalance {
+  studentId: string;
+  ticketsRemaining: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type TicketTransactionType =
+  | 'purchase'
+  | 'booking_extension'
+  | 'admin_adjustment'
+  | 'refund';
+
+export interface TicketTransaction {
+  id: string;
+  studentId: string;
+  ticketBundleId: string | null;
+  bookingId: string | null;
+  transactionType: TicketTransactionType;
+  ticketsDelta: number;
+  balanceAfter: number;
+  note: string | null;
+  createdAt: string;
+}
+
 /**
  * Standard API response wrapper.
  * Use this pattern to keep your API responses consistent.
