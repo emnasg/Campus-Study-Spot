@@ -10,13 +10,17 @@ function getSystemTheme() {
   return window.matchMedia(DARK_QUERY).matches ? 'dark' : 'light';
 }
 
+function getInitialTheme() {
+  // During SSR, return a safe fallback and resolve real preference on client hydration.
+  if (typeof window === 'undefined') return 'light';
+  const saved = localStorage.getItem(STORAGE_KEY);
+  return saved === 'dark' || saved === 'light' ? saved : getSystemTheme();
+}
+
 export default function ThemeToggle() {
-  // Lazy initializer avoids setting state inside a mount effect.
-  const [theme, setTheme] = useState(() => {
-    if (typeof window === 'undefined') return 'light'; // SSR safety fallback.
-    const saved = localStorage.getItem(STORAGE_KEY); // Read saved manual preference.
-    return saved === 'dark' || saved === 'light' ? saved : getSystemTheme(); // Saved value first, else system.
-  });
+  // Lazy initializer reads stored/system preference without setState in an effect.
+  const [theme, setTheme] = useState(getInitialTheme);
+  const canShowActionLabel = typeof window !== 'undefined';
 
   useEffect(() => {
     // Sync React theme state to the <html> element for CSS selectors.
@@ -46,7 +50,7 @@ export default function ThemeToggle() {
   // suppressHydrationWarning prevents SSR/client label mismatch warnings.
   return (
     <button className="theme-toggle" type="button" onClick={toggleTheme} suppressHydrationWarning>
-      {theme === 'dark' ? '☀️ Light' : '🌙 Dark'}
+      {canShowActionLabel ? (theme === 'dark' ? '☀️ Light' : '🌙 Dark') : '🌓 Theme'}
     </button>
   );
 }
