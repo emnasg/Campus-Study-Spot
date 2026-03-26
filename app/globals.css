@@ -18,7 +18,7 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
-  --primary: #2563eb;
+  --primary: #004780;
   --primary-foreground: #ffffff;
   --muted: #f5f5f5;
   --muted-foreground: #737373;
@@ -62,7 +62,7 @@
   /* Applies when JS sets data-theme="dark" on <html>. */
   --background: #0a0a0a; /* Dark background token. */
   --foreground: #ededed; /* Dark foreground/text token. */
-  --primary: #3b82f6; /* Dark mode primary brand token. */
+  --primary: #005ba4; /* Dark mode primary brand token. */
   --primary-foreground: #ffffff; /* Text color on primary surfaces. */
   --muted: #262626; /* Muted background token for cards/controls. */
   --muted-foreground: #a3a3a3; /* Muted text token. */

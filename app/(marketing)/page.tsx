@@ -29,11 +29,12 @@ export default function HomePage() {
       <section className="px-4 py-20 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-4xl text-center">
           <h1 className="text-4xl font-bold tracking-tight text-foreground sm:text-5xl lg:text-6xl">
-            [Your Headline Here]
+            Find and reserve study spaces without guesswork
           </h1>
           <p className="mt-6 text-lg text-muted-foreground sm:text-xl">
-            [Your subheadline — explain the key value proposition of your product in one or two
-            compelling sentences that make visitors want to learn more.]
+            Campus Study Spot Finder simplifies your study experience. Browse campus study spaces,
+            book with transparent rules, manage your bookings, and extend sessions with clear ticket
+            pricing — all in one place.
           </p>
           <div className="mt-10 flex flex-col items-center gap-4 sm:flex-row sm:justify-center">
             <Link
@@ -58,10 +59,11 @@ export default function HomePage() {
         <div className="mx-auto max-w-7xl">
           <div className="text-center">
             <h2 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-              Everything you need to [achieve goal]
+              Campus study spaces made simple
             </h2>
             <p className="mt-4 text-lg text-muted-foreground">
-              [Brief description of your feature set and how it helps users]
+              Clarity, fairness, and reliability in every interaction. Start free, upgrade when you
+              need, and extend your sessions with predictable pricing.
             </p>
           </div>
 
@@ -71,10 +73,10 @@ export default function HomePage() {
               <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg bg-primary/10 text-2xl">
                 ⚡
               </div>
-              <h3 className="text-lg font-semibold text-foreground">[Feature One]</h3>
+              <h3 className="text-lg font-semibold text-foreground">Browse and Book Instantly</h3>
               <p className="mt-2 text-sm text-muted-foreground">
-                [Describe this feature and the benefit it provides to users. Keep it concise and
-                focused on value.]
+                View available study spots in real time with clear descriptions, rules, and
+                restrictions. Find the perfect space for your study session.
               </p>
             </div>
 
@@ -83,10 +85,10 @@ export default function HomePage() {
               <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg bg-primary/10 text-2xl">
                 🔒
               </div>
-              <h3 className="text-lg font-semibold text-foreground">[Feature Two]</h3>
+              <h3 className="text-lg font-semibold text-foreground">Simple, Transparent Rules</h3>
               <p className="mt-2 text-sm text-muted-foreground">
-                [Describe this feature and the benefit it provides to users. Keep it concise and
-                focused on value.]
+                Know exactly what you&apos;re getting. See booking limits, extension policies, and
+                premium features up front. No hidden surprises.
               </p>
             </div>
 
@@ -95,10 +97,10 @@ export default function HomePage() {
               <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg bg-primary/10 text-2xl">
                 📊
               </div>
-              <h3 className="text-lg font-semibold text-foreground">[Feature Three]</h3>
+              <h3 className="text-lg font-semibold text-foreground">Group Bookings Protected</h3>
               <p className="mt-2 text-sm text-muted-foreground">
-                [Describe this feature and the benefit it provides to users. Keep it concise and
-                focused on value.]
+                Coordinate group study sessions with built-in member approval. Everyone confirms
+                they&apos;re coming — no more flaked group bookings.
               </p>
             </div>
 
@@ -107,10 +109,12 @@ export default function HomePage() {
               <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg bg-primary/10 text-2xl">
                 🤖
               </div>
-              <h3 className="text-lg font-semibold text-foreground">[Feature Four]</h3>
+              <h3 className="text-lg font-semibold text-foreground">
+                Start Free, Upgrade When Needed
+              </h3>
               <p className="mt-2 text-sm text-muted-foreground">
-                [Describe this feature and the benefit it provides to users. Keep it concise and
-                focused on value.]
+                Access all standard study spots for free. Upgrade to Premium ($40/month) only when
+                you need access to premium spots and premium services.
               </p>
             </div>
 
@@ -119,10 +123,12 @@ export default function HomePage() {
               <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg bg-primary/10 text-2xl">
                 🚀
               </div>
-              <h3 className="text-lg font-semibold text-foreground">[Feature Five]</h3>
+              <h3 className="text-lg font-semibold text-foreground">
+                Extend Sessions with Predictable Pricing
+              </h3>
               <p className="mt-2 text-sm text-muted-foreground">
-                [Describe this feature and the benefit it provides to users. Keep it concise and
-                focused on value.]
+                Free: extend up to 1 hour. Premium: extend up to 4 hours. Extension costs are set
+                per spot and transparent before you confirm.
               </p>
             </div>
 
@@ -131,10 +137,12 @@ export default function HomePage() {
               <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg bg-primary/10 text-2xl">
                 💬
               </div>
-              <h3 className="text-lg font-semibold text-foreground">[Feature Six]</h3>
+              <h3 className="text-lg font-semibold text-foreground">
+                Booking History & Easy Management
+              </h3>
               <p className="mt-2 text-sm text-muted-foreground">
-                [Describe this feature and the benefit it provides to users. Keep it concise and
-                focused on value.]
+                Track all your bookings in one place. View your booking status, extension history,
+                and upcoming sessions at a glance.
               </p>
             </div>
           </div>
@@ -143,14 +151,15 @@ export default function HomePage() {
 
       {/* ===== TESTIMONIALS SECTION ===== */}
       {/* STUDENT: Replace with real or realistic testimonials */}
-      <section className="border-t border-border px-4 py-20 sm:px-6 lg:px-8">
+
+      {/* <section className="border-t border-border px-4 py-20 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-7xl">
           <h2 className="text-center text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
             What our users are saying
           </h2>
 
           <div className="mt-16 grid grid-cols-1 gap-8 md:grid-cols-3">
-            {/* Testimonial 1 */}
+
             <div className="rounded-xl border border-border p-8">
               <p className="text-sm text-muted-foreground">
                 &ldquo;[Testimonial text — a short, positive quote about how the product helped this
@@ -162,7 +171,7 @@ export default function HomePage() {
               </div>
             </div>
 
-            {/* Testimonial 2 */}
+
             <div className="rounded-xl border border-border p-8">
               <p className="text-sm text-muted-foreground">
                 &ldquo;[Testimonial text — a short, positive quote about how the product helped this
@@ -174,7 +183,7 @@ export default function HomePage() {
               </div>
             </div>
 
-            {/* Testimonial 3 */}
+
             <div className="rounded-xl border border-border p-8">
               <p className="text-sm text-muted-foreground">
                 &ldquo;[Testimonial text — a short, positive quote about how the product helped this
@@ -187,23 +196,24 @@ export default function HomePage() {
             </div>
           </div>
         </div>
-      </section>
+      </section> */}
 
       {/* ===== FINAL CTA SECTION ===== */}
       <section className="border-t border-border bg-muted/30 px-4 py-20 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-3xl text-center">
           <h2 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-            Ready to get started?
+            Ready to find your study space?
           </h2>
           <p className="mt-4 text-lg text-muted-foreground">
-            [Final call-to-action message — give visitors one last compelling reason to sign up.]
+            Start free today. Browse available spots, book instantly, and manage your study sessions
+            without guesswork.
           </p>
           <div className="mt-8">
             <Link
               href="/signup"
               className="inline-block rounded-lg bg-primary px-8 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
             >
-              Start Your Free Trial
+              Get Started Free
             </Link>
           </div>
         </div>

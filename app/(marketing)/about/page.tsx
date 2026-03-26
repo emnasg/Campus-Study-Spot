@@ -12,16 +12,33 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'About',
-  description: 'Learn about [Campus Study Spot Finder] — our mission, team, and story.',
+  title: 'About — Campus Study Spot Finder',
+  description:
+    'Learn about Campus Study Spot Finder — our mission, team, and story. A trusted campus utility for finding and reserving study spaces.',
 };
 
 // STUDENT: Replace with your actual team members
 const team = [
-  { name: '[Team Member 1]', role: '[Role / Title]', bio: '[Short bio about this team member]' },
-  { name: '[Team Member 2]', role: '[Role / Title]', bio: '[Short bio about this team member]' },
-  { name: '[Team Member 3]', role: '[Role / Title]', bio: '[Short bio about this team member]' },
-  { name: '[Team Member 4]', role: '[Role / Title]', bio: '[Short bio about this team member]' },
+  {
+    name: 'Allura Langille',
+    role: 'Team Leader / FullStack Engineer',
+    bio: 'Leads the vision and development of Campus Study Spot Finder, balancing product strategy with hands-on engineering.',
+  },
+  {
+    name: 'Darius Naugler',
+    role: 'Product Owner / FullStack Engineer',
+    bio: 'Drives product decisions and user experience, ensuring every feature solves real student problems.',
+  },
+  {
+    name: 'Noah Jennex',
+    role: 'FullStack Engineer',
+    bio: 'Builds the technical foundation and features that keep students connected to the campus study-space system.',
+  },
+  {
+    name: 'Emmanuel Asiegbu',
+    role: 'UX/FullStack Engineer',
+    bio: 'Shapes how students interact with the platform, ensuring clarity and fairness in every design decision.',
+  },
 ];
 
 export default function AboutPage() {
@@ -31,11 +48,12 @@ export default function AboutPage() {
         {/* --- Mission / Vision --- */}
         <section className="text-center">
           <h1 className="text-4xl font-bold tracking-tight text-foreground sm:text-5xl">
-            About [Campus Study Spot Finder]
+            About Campus Study Spot Finder
           </h1>
           <p className="mt-6 text-lg text-muted-foreground">
-            [Your mission statement — what problem does your product solve and why does your team
-            care about solving it? Write 2-3 sentences that capture your purpose.]
+            Help students find and secure the right study space quickly, fairly, and confidently.
+            We&apos;re building a trusted campus utility that removes booking friction and supports
+            real student schedules.
           </p>
         </section>
 
@@ -44,16 +62,20 @@ export default function AboutPage() {
           <h2 className="text-2xl font-bold text-foreground">Our Story</h2>
           <div className="mt-6 space-y-4 text-muted-foreground">
             <p>
-              [Tell the story of how your product came to be. What inspired you to build it? What
-              problem did you see that needed solving?]
+              Campus Study Spot Finder was born from a simple observation: students spend precious
+              time and focus navigating unclear booking systems, rigid time slots, and unclear
+              availability. We built this tool to solve that friction.
             </p>
             <p>
-              [Describe your journey — the challenges you faced, the decisions you made, and where
-              you are today. This is your chance to connect with visitors on a personal level.]
+              We&apos;re not replacing NSCC&apos;s study-space system — we&apos;re improving it. We
+              layer on clarity, speed, and fairness. Students now see available spots instantly,
+              book with transparent rules, and manage their sessions without guesswork. Admins keep
+              full control over spot definitions and extension policies.
             </p>
             <p>
-              [Share your vision for the future — where is the product heading? What impact do you
-              want to have?]
+              Our goal is to become the trusted campus utility that removes friction from an
+              everyday student need. We focus on boring, reliable, simple — not hype. Every feature
+              solves a real problem. Every interaction respects your time.
             </p>
           </div>
         </section>
@@ -62,7 +84,9 @@ export default function AboutPage() {
         <section className="mt-20">
           <h2 className="text-center text-2xl font-bold text-foreground">Meet the Team</h2>
           <p className="mt-4 text-center text-muted-foreground">
-            [A brief intro about your team — what brings you together and what you&apos;re building]
+            Four developers building a tool to remove friction from student study-space access. We
+            bring different skills and perspectives — all focused on clarity, fairness, and
+            reliability.
           </p>
 
           <div className="mt-12 grid grid-cols-1 gap-8 sm:grid-cols-2">

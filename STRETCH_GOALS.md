@@ -15,7 +15,7 @@ This is a categorized checklist of stretch goals — things worth building beyon
 
 ## 1. UI & User Experience
 
-- [ ] **Dark / light mode toggle** — detect `prefers-color-scheme` by default; allow manual override; persist preference in `localStorage`
+- [x] **Dark / light mode toggle** — detect `prefers-color-scheme` by default; allow manual override; persist preference in `localStorage`
 - [ ] **Animated page transitions** — smooth enter/exit transitions between routes using Framer Motion or the View Transitions API
 - [ ] **Skeleton loading states** — replace blank loading areas with accurately shaped content skeletons for all async data views
 - [ ] **Toast / snackbar notification system** — global, accessible toast queue for success, error, warning, and info messages
@@ -154,7 +154,7 @@ This is a categorized checklist of stretch goals — things worth building beyon
 
 ## 13. SEO & Discoverability
 
-- [ ] **Per-page metadata** — every page has a unique `title`, `description`, and `og:image` defined via the Next.js Metadata API; no pages share identical metadata
+- [x] **Per-page metadata** — every page has a unique `title`, `description`, and `og:image` defined via the Next.js Metadata API; no pages share identical metadata
 - [ ] **Dynamic Open Graph images** — generate per-page OG images dynamically using `next/og` (`ImageResponse`); used on at least three distinct page types
 - [ ] **XML sitemap** — generate a dynamic `sitemap.xml` at `/sitemap.xml` listing all publicly accessible pages
 - [ ] **`robots.txt`** — serve a `robots.txt` that correctly disallows crawling of authenticated and admin routes

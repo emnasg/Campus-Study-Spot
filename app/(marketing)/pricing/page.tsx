@@ -16,8 +16,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 export const metadata: Metadata = {
-  title: 'Pricing',
-  description: 'Campus Study Spot Finder pricing plans — find the right plan for your needs.',
+  title: 'Pricing — Campus Study Spot Finder',
+  description:
+    'Campus Study Spot Finder pricing — Free plan for standard spots, Premium ($40 CAD/month) for premium spots. Extension tickets available separately.',
 };
 
 // STUDENT: Update these pricing tiers with your actual plans
@@ -26,48 +27,33 @@ const tiers = [
     name: 'Free',
     price: '$0',
     period: '/month',
-    description: 'Perfect for getting started and exploring the platform.',
+    description: 'Access all standard study spots on campus.',
     features: [
-      '[Feature included in free tier]',
-      '[Another free feature]',
-      '[Basic feature]',
-      '[Limited usage feature]',
+      'Browse all standard study spots',
+      'View real-time spot status and availability',
+      'Book study sessions',
+      'Manage your bookings and history',
+      'Group booking support with member approval',
+      'Extend sessions up to 1 hour (ticket cost varies by spot)',
     ],
-    cta: 'Get Started',
+    cta: 'Get Started Free',
     highlighted: false,
   },
   {
-    name: 'Pro',
-    price: '$19',
-    period: '/month',
-    description: 'Best for professionals who need more power and features.',
+    name: 'Premium',
+    price: '$40',
+    period: '/month CAD',
+    description: 'Unlock premium study spaces and extended session support.',
     features: [
       'Everything in Free',
-      '[Pro-only feature]',
-      '[Advanced feature]',
-      '[Priority support]',
-      '[Higher limits]',
-      '[Premium feature]',
+      'Access all premium study spots',
+      'Premium spot features and amenities',
+      'Extend sessions up to 4 hours (ticket cost varies by spot)',
+      'Priority access to premium spaces',
+      'Full booking history and session management',
     ],
-    cta: 'Upgrade to Pro',
+    cta: 'Upgrade to Premium',
     highlighted: true,
-  },
-  {
-    name: 'Enterprise',
-    price: '$49',
-    period: '/month',
-    description: 'For teams and organizations that need the full platform.',
-    features: [
-      'Everything in Pro',
-      '[Enterprise feature]',
-      '[Team management]',
-      '[Custom integrations]',
-      '[Dedicated support]',
-      '[SLA guarantee]',
-      '[Advanced analytics]',
-    ],
-    cta: 'Contact Sales',
-    highlighted: false,
   },
 ];
 
@@ -81,12 +67,13 @@ export default function PricingPage() {
             Simple, transparent pricing
           </h1>
           <p className="mt-4 text-lg text-muted-foreground">
-            [Choose the plan that works best for you. Upgrade or downgrade at any time.]
+            Start free with standard study spots. Upgrade to Premium anytime for access to premium
+            spaces. Extension tickets have separate pricing based on spot rules.
           </p>
         </div>
 
         {/* --- Pricing Cards --- */}
-        <div className="mt-16 grid grid-cols-1 gap-8 md:grid-cols-3">
+        <div className="mt-16 grid grid-cols-1 gap-8 md:grid-cols-2">
           {tiers.map((tier) => (
             <div
               key={tier.name}
@@ -113,7 +100,7 @@ export default function PricingPage() {
                 {tier.features.map((feature, index) => (
                   <li key={index} className="flex items-start gap-3 text-sm text-muted-foreground">
                     <svg
-                      className="mt-0.5 h-5 w-5 flex-shrink-0 text-primary"
+                      className="mt-0.5 h-5 w-5 shrink-0 text-primary"
                       fill="none"
                       viewBox="0 0 24 24"
                       strokeWidth={2}
@@ -144,6 +131,35 @@ export default function PricingPage() {
               </Link>
             </div>
           ))}
+        </div>
+
+        {/* --- Extension Tickets Section --- */}
+        <div className="mt-20 rounded-xl border border-border bg-muted/30 p-8 sm:p-12">
+          <h2 className="text-2xl font-bold tracking-tight text-foreground">Extension Tickets</h2>
+          <p className="mt-4 text-lg text-muted-foreground">
+            In addition to your plan, you can extend any eligible booking using extension tickets.
+            Ticket costs vary by spot and are always shown before you confirm.
+          </p>
+          <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2">
+            <div>
+              <h3 className="font-semibold text-foreground">Free Plan</h3>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Extend active sessions up to <strong>1 hour</strong> using tickets on spots that
+                allow extensions.
+              </p>
+            </div>
+            <div>
+              <h3 className="font-semibold text-foreground">Premium Plan</h3>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Extend active sessions up to <strong>4 hours</strong> using tickets on spots that
+                allow extensions.
+              </p>
+            </div>
+          </div>
+          <p className="mt-6 text-sm text-muted-foreground">
+            Extension ticket pricing is set per spot by campus admins. You&apos;ll see the exact
+            cost before confirming any extension.
+          </p>
         </div>
       </div>
     </div>

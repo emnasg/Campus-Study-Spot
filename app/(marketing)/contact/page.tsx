@@ -43,11 +43,12 @@ export default function ContactPage() {
         {/* --- Header --- */}
         <div className="text-center">
           <h1 className="text-4xl font-bold tracking-tight text-foreground sm:text-5xl">
-            Get in Touch
+            Have questions?
           </h1>
           <p className="mt-4 text-lg text-muted-foreground">
-            [Have a question or want to learn more? Fill out the form below and we&apos;ll get back
-            to you as soon as possible.]
+            We&apos;d love to hear from you. Whether you have questions about booking rules, premium
+            features, your account, or feedback on Campus Study Spot Finder, fill out the form below
+            and we&apos;ll get back to you soon.
           </p>
         </div>
 
