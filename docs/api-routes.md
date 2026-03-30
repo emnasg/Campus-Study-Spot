@@ -147,6 +147,20 @@ Use this shape for validation errors so frontend forms can map messages by field
 - `statusCode`
 - `fieldErrors`
 
+## OpenAPI Contract And Swagger UI
+
+This project now maintains a hand-authored OpenAPI 3.1 contract for the currently implemented
+route handlers in `lib/openapi/spec.ts`.
+
+- Interactive docs are available at `/api/docs`
+- The documented routes currently include `GET /api/health`, `GET /api/example`, and
+  `POST /api/example`
+- Request and response examples are written to match the live handler behavior, including auth
+  failures and Zod validation error payloads
+
+When a new route handler is added under `app/api`, update the OpenAPI spec in the same PR so the
+contract stays aligned with the code.
+
 ## Adding a New Route
 
 1. Create a new directory under `app/api/`: `app/api/your-route/`
@@ -185,6 +199,7 @@ Server Actions are great for form submissions and mutations. Use API routes when
 - `GET /api/health` — Health check endpoint
 - `GET /api/example` — Returns a list of example items
 - `POST /api/example` — Creates a new example item with validation
+- `GET /api/docs` — Interactive Swagger UI for the current OpenAPI contract
 
 ## Domain API Routes (Sprint 3+)
 

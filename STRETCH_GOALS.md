@@ -61,7 +61,9 @@ This is a categorized checklist of stretch goals — things worth building beyon
 - [x] **Zod input validation on all API routes** — every POST/PUT/PATCH route validates its request body against a Zod schema and returns `400` with structured field errors on failure
 	Completed: Added Zod validation in `app/api/example/route.ts` for POST writes.
 	How it works: Invalid payloads return `400` with structured `fieldErrors`; tests cover success and failure paths.
-- [ ] **OpenAPI / Swagger documentation** — generate or hand-author an OpenAPI 3.x spec for all API routes; serve interactive Swagger UI at `/api/docs`
+- [x] **OpenAPI / Swagger documentation** — generate or hand-author an OpenAPI 3.x spec for all API routes; serve interactive Swagger UI at `/api/docs`
+	Completed: Added a hand-authored OpenAPI 3.1 spec in `lib/openapi/spec.ts` for the currently implemented API routes and an interactive Swagger UI page at `app/api/docs/page.tsx`.
+	How it works: `/api/docs` renders Swagger UI for the live contract covering `GET /api/health`, `GET /api/example`, and `POST /api/example`, including request/response examples and the shared validation error shape; contract tests verify the documented examples still match current handler behavior.
 - [ ] **API versioning** — structure at least one route namespace under `/api/v1/` and document the versioning strategy
 - [ ] **Server Actions** — replace at least two client-side `fetch` calls with Next.js Server Actions; document the tradeoffs vs route handlers in a code comment
 - [ ] **Database migrations** — manage schema changes with a versioned migration system (e.g. Supabase migrations, Drizzle, or Prisma migrate); never alter the schema by hand
