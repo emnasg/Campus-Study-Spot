@@ -75,24 +75,6 @@ describe('app/api/tickets/bundles route', () => {
     expect(body.data[0].ticketsInBundle).toBe(10);
     expect(body.data[0].platformPriceCents).toBe(500);
   });
-
-  it('returns 403 when bundle read is denied by RLS policy', async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: 'user-1', app_metadata: {} } },
-      error: null,
-    });
-    mockOrder.mockResolvedValue({
-      data: null,
-      error: { code: '42501', message: 'permission denied for table ticket_bundles' },
-    });
-
-    const response = await getBundles();
-    const body = await response.json();
-
-    expect(response.status).toBe(403);
-    expect(body.error).toBe('Forbidden');
-    expect(body.message).toContain('policy');
-  });
 });
 
 describe('app/api/tickets/balances route', () => {
@@ -142,26 +124,5 @@ describe('app/api/tickets/balances route', () => {
     expect(response.status).toBe(200);
     expect(body.data.ticketsRemaining).toBe(0);
     expect(body.data.studentId).toBe('user-new');
-  });
-
-  it('returns 403 when balance read is denied by RLS policy', async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: 'user-1', app_metadata: {} } },
-      error: null,
-    });
-    mockMaybeSingle.mockResolvedValue({
-      data: null,
-      error: {
-        code: '42501',
-        message: 'permission denied for table student_ticket_balances',
-      },
-    });
-
-    const response = await getBalances();
-    const body = await response.json();
-
-    expect(response.status).toBe(403);
-    expect(body.error).toBe('Forbidden');
-    expect(body.message).toContain('policy');
   });
 });

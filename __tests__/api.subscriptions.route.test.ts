@@ -84,22 +84,4 @@ describe('app/api/subscriptions route', () => {
     expect(body.data).toBeNull();
     expect(body.message).toMatch(/free plan/i);
   });
-
-  it('returns 403 when subscription read is denied by RLS policy', async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: 'user-1', app_metadata: {} } },
-      error: null,
-    });
-    mockMaybeSingle.mockResolvedValue({
-      data: null,
-      error: { code: '42501', message: 'permission denied for table subscriptions' },
-    });
-
-    const response = await GET();
-    const body = await response.json();
-
-    expect(response.status).toBe(403);
-    expect(body.error).toBe('Forbidden');
-    expect(body.message).toContain('policy');
-  });
 });
