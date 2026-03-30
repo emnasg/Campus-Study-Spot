@@ -14,6 +14,7 @@
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { useState } from 'react';
 
 export const metadata: Metadata = {
   title: 'Pricing — Campus Study Spot Finder',
@@ -58,6 +59,29 @@ const tiers = [
 ];
 
 export default function PricingPage() {
+  const [loading, setLoading] = useState(false);
+
+  async function handleUpgrade() {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ plan: 'premium', email: '' }), // TODO: Replace with real user email
+      });
+      const data = await res.json();
+      if (data.url) {
+        window.location.href = data.url;
+      } else {
+        alert(data.error || 'Failed to create checkout session');
+      }
+    } catch (err) {
+      alert('Error: ' + err);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <div className="px-4 py-20 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
@@ -120,14 +144,13 @@ export default function PricingPage() {
               {/* STUDENT: Wire this button to your payment processing.
                   See /docs/payments.md for Stripe integration guidance. */}
               <Link
-                href="/signup"
-                className={`mt-8 block w-full rounded-lg px-4 py-3 text-center text-sm font-medium transition-colors ${
-                  tier.highlighted
-                    ? 'bg-primary text-primary-foreground hover:bg-primary/90'
-                    : 'border border-border text-foreground hover:bg-muted'
-                }`}
+                href="#"
+                onClick={loading ? undefined : handleUpgrade}
+                className={`mt-8 block w-full rounded-lg px-4 py-3 text-center text-sm font-medium transition-colors bg-primary text-primary-foreground hover:bg-primary/90 ${loading ? 'opacity-50 pointer-events-none' : ''}`}
+                aria-disabled={loading}
+                tabIndex={loading ? -1 : 0}
               >
-                {tier.cta}
+                {loading ? 'Redirecting...' : tier.cta}
               </Link>
             </div>
           ))}
