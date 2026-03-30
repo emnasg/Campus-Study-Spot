@@ -17,12 +17,26 @@ import { NextRequest, NextResponse } from 'next/server';
 import type { Spot, ApiResponse, ApiError } from '@/types';
 import { createClient } from '@/lib/supabase/server';
 import { isAdminUser } from '@/lib/auth/roles';
+import { isRlsPolicyDenied, logRlsPolicyDenied } from '@/lib/supabase/rls';
 import { toSpot } from './_spot';
 import { z } from 'zod';
 
 const timeToSeconds = (time: string): number => {
   const [hours, minutes, seconds = '0'] = time.split(':');
   return Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds);
+};
+
+const hasValidTimeRange = (time: string): boolean => {
+  const parts = time.match(/^(\d{2}):(\d{2})(?::(\d{2}))?$/);
+  if (!parts) return false;
+
+  const hours = Number(parts[1]);
+  const minutes = Number(parts[2]);
+  const seconds = Number(parts[3] ?? '0');
+
+  return (
+    hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59 && seconds >= 0 && seconds <= 59
+  );
 };
 
 const createSpotSchema = z
@@ -44,6 +58,26 @@ const createSpotSchema = z
       .regex(/^\d{2}:\d{2}(:\d{2})?$/, 'openUntil must be a valid time (HH:MM or HH:MM:SS)'),
   })
   .superRefine((data, ctx) => {
+    if (!hasValidTimeRange(data.openFrom)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['openFrom'],
+        message: 'openFrom must be a valid 24-hour time',
+      });
+    }
+
+    if (!hasValidTimeRange(data.openUntil)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['openUntil'],
+        message: 'openUntil must be a valid 24-hour time',
+      });
+    }
+
+    if (!hasValidTimeRange(data.openFrom) || !hasValidTimeRange(data.openUntil)) {
+      return;
+    }
+
     // Enforce open_from < open_until
     const fromSeconds = timeToSeconds(data.openFrom);
     const untilSeconds = timeToSeconds(data.openUntil);
@@ -159,7 +193,7 @@ export async function POST(request: NextRequest) {
     let body: unknown;
     try {
       body = await request.json();
-    } catch (parseError) {
+    } catch {
       const errorResponse: ApiError = {
         error: 'Bad Request',
         message: 'Request body must be valid JSON',
@@ -214,6 +248,13 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (error) {
+      if (isRlsPolicyDenied(error)) {
+        logRlsPolicyDenied('POST /api/spots', error);
+        return NextResponse.json(
+          { error: 'Forbidden', message: 'Spot creation blocked by policy', statusCode: 403 },
+          { status: 403 }
+        );
+      }
       throw error;
     }
 

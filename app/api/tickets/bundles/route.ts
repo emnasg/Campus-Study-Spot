@@ -13,6 +13,7 @@
 import { NextResponse } from 'next/server';
 import type { TicketBundle, ApiResponse, ApiError } from '@/types';
 import { createClient } from '@/lib/supabase/server';
+import { isRlsPolicyDenied, logRlsPolicyDenied } from '@/lib/supabase/rls';
 
 interface TicketBundleRow {
   id: string;
@@ -64,6 +65,17 @@ export async function GET() {
       .order('platform_price_cents', { ascending: true });
 
     if (error) {
+      if (isRlsPolicyDenied(error)) {
+        logRlsPolicyDenied('GET /api/tickets/bundles', error);
+        return NextResponse.json(
+          {
+            error: 'Forbidden',
+            message: 'Ticket bundle access blocked by policy',
+            statusCode: 403,
+          },
+          { status: 403 }
+        );
+      }
       throw error;
     }
 

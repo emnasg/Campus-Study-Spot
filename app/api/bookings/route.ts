@@ -16,6 +16,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { Booking, ApiResponse, ApiError } from '@/types';
 import { createClient } from '@/lib/supabase/server';
+import { isRlsPolicyDenied, logRlsPolicyDenied } from '@/lib/supabase/rls';
 import { z } from 'zod';
 
 const createBookingSchema = z
@@ -107,6 +108,13 @@ export async function GET() {
       .order('created_at', { ascending: false });
 
     if (error) {
+      if (isRlsPolicyDenied(error)) {
+        logRlsPolicyDenied('GET /api/bookings', error);
+        return NextResponse.json(
+          { error: 'Forbidden', message: 'Booking access blocked by policy', statusCode: 403 },
+          { status: 403 }
+        );
+      }
       throw error;
     }
 
@@ -190,6 +198,13 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (error) {
+      if (isRlsPolicyDenied(error)) {
+        logRlsPolicyDenied('POST /api/bookings', error);
+        return NextResponse.json(
+          { error: 'Forbidden', message: 'Booking creation blocked by policy', statusCode: 403 },
+          { status: 403 }
+        );
+      }
       throw error;
     }
 

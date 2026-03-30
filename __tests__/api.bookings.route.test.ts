@@ -137,10 +137,10 @@ describe('app/api/bookings route', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        spotId: '11111111-1111-1111-1111-111111111111',
+        spotId: '550e8400-e29b-41d4-a716-446655440000',
         bookingType: 'solo',
-        startTime: '2026-04-01T09:00:00Z',
-        endTime: '2026-04-01T11:00:00Z',
+        startTime: '2026-04-01T09:00:00+00:00',
+        endTime: '2026-04-01T11:00:00+00:00',
       }),
     }) as never;
 
@@ -165,10 +165,10 @@ describe('app/api/bookings route', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        spotId: '11111111-1111-1111-1111-111111111111',
+        spotId: '550e8400-e29b-41d4-a716-446655440000',
         bookingType: 'group',
-        startTime: '2026-04-01T09:00:00Z',
-        endTime: '2026-04-01T11:00:00Z',
+        startTime: '2026-04-01T09:00:00+00:00',
+        endTime: '2026-04-01T11:00:00+00:00',
       }),
     }) as never;
 
@@ -179,5 +179,35 @@ describe('app/api/bookings route', () => {
     expect(body.data.status).toBe('pending_approval');
     expect(body.data.captainId).toBe('user-1');
     expect(body.data.bookingType).toBe('group');
+  });
+
+  it('returns 403 when insert is denied by RLS policy', async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'user-1', app_metadata: {} } },
+      error: null,
+    });
+
+    mockSingle.mockResolvedValue({
+      data: null,
+      error: { code: '42501', message: 'new row violates row-level security policy' },
+    });
+
+    const request = new Request('http://localhost:3000/api/bookings', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        spotId: '550e8400-e29b-41d4-a716-446655440000',
+        bookingType: 'solo',
+        startTime: '2026-04-01T09:00:00+00:00',
+        endTime: '2026-04-01T11:00:00+00:00',
+      }),
+    }) as never;
+
+    const response = await POST(request);
+    const body = await response.json();
+
+    expect(response.status).toBe(403);
+    expect(body.error).toBe('Forbidden');
+    expect(body.message).toContain('policy');
   });
 });

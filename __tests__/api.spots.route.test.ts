@@ -152,6 +152,38 @@ describe('app/api/spots route', () => {
     expect(body.fieldErrors.location?.[0]).toBe('Location is required');
   });
 
+  it('returns 400 for invalid time values in POST payload', async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'admin-1', app_metadata: { role: 'admin' } } },
+      error: null,
+    });
+
+    const request = new Request('http://localhost:3000/api/spots', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Library Quiet Pod',
+        location: 'Level 2, East Wing',
+        capacity: 4,
+        spotType: 'standard',
+        experienceFeatures: [],
+        restrictions: [],
+        extensionAllowed: false,
+        extensionTicketCost: 0,
+        openFrom: '24:00',
+        openUntil: '99:99',
+      }),
+    }) as never;
+
+    const response = await POST(request);
+    const body = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body.message).toBe('Validation failed');
+    expect(body.fieldErrors.openFrom?.[0]).toBe('openFrom must be a valid 24-hour time');
+    expect(body.fieldErrors.openUntil?.[0]).toBe('openUntil must be a valid 24-hour time');
+  });
+
   it('returns 201 for valid POST from admin', async () => {
     mockGetUser.mockResolvedValue({
       data: { user: { id: 'admin-1', app_metadata: { role: 'admin' } } },
@@ -182,5 +214,41 @@ describe('app/api/spots route', () => {
     expect(body.data.title).toBe('Library Quiet Pod');
     expect(body.data.spotType).toBe('standard');
     expect(body.data.adminOwnerId).toBe('admin-1');
+  });
+
+  it('returns 403 when insert is denied by RLS policy', async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'admin-1', app_metadata: { role: 'admin' } } },
+      error: null,
+    });
+
+    mockSinglePost.mockResolvedValue({
+      data: null,
+      error: { code: '42501', message: 'new row violates row-level security policy' },
+    });
+
+    const request = new Request('http://localhost:3000/api/spots', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Policy Denied Spot',
+        location: 'Level 4, West Wing',
+        capacity: 2,
+        spotType: 'standard',
+        experienceFeatures: [],
+        restrictions: [],
+        extensionAllowed: false,
+        extensionTicketCost: 0,
+        openFrom: '08:00',
+        openUntil: '18:00',
+      }),
+    }) as never;
+
+    const response = await POST(request);
+    const body = await response.json();
+
+    expect(response.status).toBe(403);
+    expect(body.error).toBe('Forbidden');
+    expect(body.message).toContain('policy');
   });
 });

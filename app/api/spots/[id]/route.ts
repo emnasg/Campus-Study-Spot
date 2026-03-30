@@ -8,6 +8,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { Spot, ApiResponse, ApiError } from '@/types';
 import { createClient } from '@/lib/supabase/server';
+import { isRlsPolicyDenied, logRlsPolicyDenied } from '@/lib/supabase/rls';
 import { toSpot } from '../_spot';
 
 /**
@@ -43,6 +44,13 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     }
 
     if (error) {
+      if (isRlsPolicyDenied(error)) {
+        logRlsPolicyDenied('GET /api/spots/[id]', error);
+        return NextResponse.json(
+          { error: 'Forbidden', message: 'Spot access blocked by policy', statusCode: 403 },
+          { status: 403 }
+        );
+      }
       throw error;
     }
 

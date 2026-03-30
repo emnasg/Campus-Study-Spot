@@ -13,6 +13,7 @@
 import { NextResponse } from 'next/server';
 import type { StudentTicketBalance, ApiResponse, ApiError } from '@/types';
 import { createClient } from '@/lib/supabase/server';
+import { isRlsPolicyDenied, logRlsPolicyDenied } from '@/lib/supabase/rls';
 
 interface StudentTicketBalanceRow {
   student_id: string;
@@ -59,6 +60,17 @@ export async function GET() {
       .maybeSingle();
 
     if (error) {
+      if (isRlsPolicyDenied(error)) {
+        logRlsPolicyDenied('GET /api/tickets/balances', error);
+        return NextResponse.json(
+          {
+            error: 'Forbidden',
+            message: 'Ticket balance access blocked by policy',
+            statusCode: 403,
+          },
+          { status: 403 }
+        );
+      }
       throw error;
     }
 
