@@ -23,6 +23,7 @@ import './globals.css';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import ThemeToggle from './components/theme-toggle';
+import { AuthProvider } from '@/components/layout/AuthProvider';
 
 // --- Font Configuration ---
 // next/font automatically optimizes fonts — no external requests at runtime.
@@ -48,10 +49,12 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en" className={inter.variable}>
       <body>
-        <ThemeToggle /> {/* Renders toggle globally on all pages */}
-        <Navbar />
-        <main>{children}</main>
-        <Footer />
+        <AuthProvider>
+          <ThemeToggle /> {/* Renders toggle globally on all pages */}
+          <Navbar />
+          <main>{children}</main>
+          <Footer />
+        </AuthProvider>
       </body>
     </html>
   );
