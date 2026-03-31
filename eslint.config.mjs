@@ -1,3 +1,6 @@
+// For more info, see https://github.com/storybookjs/eslint-plugin-storybook#configuration-flat-config-format
+import storybook from 'eslint-plugin-storybook';
+
 // =============================================================================
 // ESLINT CONFIGURATION
 // =============================================================================
@@ -14,17 +17,16 @@ import nextVitals from 'eslint-config-next/core-web-vitals';
 import jsxA11y from 'eslint-plugin-jsx-a11y';
 
 const eslintConfig = defineConfig([
-  ...nextVitals,
-  // Accessibility rules — catches common a11y issues in JSX
+  ...nextVitals, // Accessibility rules — catches common a11y issues in JSX
   // eslint-config-next already registers jsx-a11y as a plugin,
   // so we only add the recommended rules here.
   {
     rules: {
       ...jsxA11y.configs.recommended.rules,
     },
-  },
-  // Override default ignores
+  }, // Override default ignores
   globalIgnores(['.next/**', 'out/**', 'build/**', 'coverage/**', 'next-env.d.ts']),
+  ...storybook.configs['flat/recommended'],
 ]);
 
 export default eslintConfig;
