@@ -1,5 +1,5 @@
 ---
-description: "Use when implementing or reviewing backend code: Next.js Route Handlers, API contracts, Zod validation, Supabase auth/data access, RLS policies, and SQL migrations."
+description: "Use when implementing or reviewing backend code: Next.js Route Handlers, API contracts, Zod validation, authorization, Supabase auth/data access, RLS policies, and SQL migrations."
 applyTo: "app/api/**,lib/supabase/**,lib/auth/**,supabase/migrations/**,lib/openapi/**,__tests__/openapi.contract.test.ts,docs/api-routes.md"
 ---
 

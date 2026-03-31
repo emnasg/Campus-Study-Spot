@@ -18,11 +18,36 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { isAdminUser } from '@/lib/auth/roles';
+import { adminDashboardNavItems } from '@/lib/navigation/admin-dashboard';
+import { studentDashboardNavItems } from '@/lib/navigation/student-dashboard';
 import { useAuth } from './AuthProvider';
+
+const marketingNavItems = [
+  { label: 'Home', href: '/' },
+  { label: 'Pricing', href: '/pricing' },
+  { label: 'About', href: '/about' },
+  { label: 'Contact', href: '/contact' },
+];
 
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { user, loading, signOut } = useAuth();
+  const isAdmin = user ? isAdminUser(user) : false;
+  const isStudent = user ? !isAdmin : false;
+  const desktopLinks = loading
+    ? []
+    : isAdmin
+      ? adminDashboardNavItems
+      : isStudent
+        ? studentDashboardNavItems
+        : marketingNavItems;
+  const logoHref = loading ? '/' : isAdmin ? '/admin/dashboard' : isStudent ? '/dashboard' : '/';
+
+  const handleSignOut = async (): Promise<void> => {
+    await signOut();
+    setMobileMenuOpen(false);
+  };
 
   return (
     <nav className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur">
@@ -30,8 +55,8 @@ export default function Navbar() {
         <div className="flex h-16 items-center justify-between">
           {/* --- Logo --- */}
           <Link
-            href="/"
-            className="relative block h-12 w-[64px] shrink-0 text-primary"
+            href={logoHref}
+            className="relative block h-12 w-16 shrink-0 text-primary"
             aria-label="Campus Study Spot Finder home"
           >
             <svg
@@ -74,30 +99,15 @@ export default function Navbar() {
 
           {/* --- Desktop Navigation --- */}
           <div className="hidden items-center gap-8 md:flex">
-            <Link
-              href="/"
-              className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-            >
-              Home
-            </Link>
-            <Link
-              href="/pricing"
-              className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-            >
-              Pricing
-            </Link>
-            <Link
-              href="/about"
-              className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-            >
-              About
-            </Link>
-            <Link
-              href="/contact"
-              className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-            >
-              Contact
-            </Link>
+            {desktopLinks.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+              >
+                {link.label}
+              </Link>
+            ))}
           </div>
 
           {/* --- Desktop Auth Buttons --- */}
@@ -108,7 +118,9 @@ export default function Navbar() {
                   Welcome{user.email ? `, ${user.email}` : ''}!
                 </span>
                 <button
-                  onClick={signOut}
+                  onClick={() => {
+                    void handleSignOut();
+                  }}
                   className="rounded-lg bg-muted px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted/80"
                 >
                   Log out
@@ -174,34 +186,16 @@ export default function Navbar() {
         {mobileMenuOpen && (
           <div className="border-t border-border pb-4 md:hidden">
             <div className="flex flex-col gap-2 pt-4">
-              <Link
-                href="/"
-                className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                Home
-              </Link>
-              <Link
-                href="/pricing"
-                className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                Pricing
-              </Link>
-              <Link
-                href="/about"
-                className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                About
-              </Link>
-              <Link
-                href="/contact"
-                className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                Contact
-              </Link>
+              {desktopLinks.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  {link.label}
+                </Link>
+              ))}
               <hr className="my-2 border-border" />
               {loading ? null : user ? (
                 <>
@@ -210,8 +204,7 @@ export default function Navbar() {
                   </span>
                   <button
                     onClick={() => {
-                      signOut();
-                      setMobileMenuOpen(false);
+                      void handleSignOut();
                     }}
                     className="mx-3 rounded-lg bg-muted px-4 py-2 text-center text-sm font-medium text-foreground transition-colors hover:bg-muted/80"
                   >

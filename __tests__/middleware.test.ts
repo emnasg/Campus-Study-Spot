@@ -7,6 +7,7 @@ function mockRequest(path: string, cookies: Record<string, string> = {}) {
     nextUrl: { pathname: path, search: '', href: `http://localhost${path}` },
     cookies: {
       get: (name: string) => (cookies[name] ? { value: cookies[name] } : undefined),
+      getAll: () => Object.entries(cookies).map(([name, value]) => ({ name, value })),
     },
     url: `http://localhost${path}`,
   } as any;
@@ -44,6 +45,12 @@ describe('middleware route protection', () => {
 
   it('allows authenticated user to /dashboard', async () => {
     const req = mockRequest('/dashboard', { 'sb-access-token': 'token' });
+    const res = await middleware(req);
+    expect(isNextResponseNext(res)).toBe(true);
+  });
+
+  it('allows authenticated user with Supabase auth cookie to /dashboard', async () => {
+    const req = mockRequest('/dashboard', { 'sb-project-ref-auth-token': 'token' });
     const res = await middleware(req);
     expect(isNextResponseNext(res)).toBe(true);
   });

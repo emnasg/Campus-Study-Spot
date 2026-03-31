@@ -23,6 +23,7 @@
   --muted: #f5f5f5;
   --muted-foreground: #737373;
   --border: #e5e5e5;
+  --skeleton: #e5e5e5;
 }
 
 /* --- Tailwind Theme Integration --- */
@@ -36,7 +37,7 @@
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
-  --font-sans: var(--font-inter);
+  --color-skeleton: var(--skeleton);
 }
 
 /* --- Dark Mode --- */
@@ -67,13 +68,22 @@
   --muted: #262626; /* Muted background token for cards/controls. */
   --muted-foreground: #a3a3a3; /* Muted text token. */
   --border: #404040; /* Border token for dark UI. */
+  --skeleton: #404040; /* Skeleton token for loading surfaces. */
 }
 
 body {
   /* Base page styles. */
   background: var(--background); /* Uses theme background token. */
   color: var(--foreground); /* Uses theme foreground token. */
-  font-family: var(--font-inter), Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans), Arial, Helvetica, sans-serif;
+  font-feature-settings: 'cv11' 1;
+  text-align: left;
+}
+
+h1,
+h2,
+h3 {
+  @apply tracking-tight;
 }
 
 .theme-toggle {

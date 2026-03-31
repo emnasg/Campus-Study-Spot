@@ -17,7 +17,7 @@ This is a categorized checklist of stretch goals — things worth building beyon
 
 - [x] **Dark / light mode toggle** — detect `prefers-color-scheme` by default; allow manual override; persist preference in `localStorage`
 - [ ] **Animated page transitions** — smooth enter/exit transitions between routes using Framer Motion or the View Transitions API
-- [ ] **Skeleton loading states** — replace blank loading areas with accurately shaped content skeletons for all async data views
+- [x] **Skeleton loading states** — replace blank loading areas with accurately shaped content skeletons for all async data views
 - [ ] **Toast / snackbar notification system** — global, accessible toast queue for success, error, warning, and info messages
 - [ ] **Modal and dialog system** — reusable, accessible modal component with focus trap, `Escape` to close, and scroll lock
 - [ ] **Drawer / side-panel navigation** — slide-in drawer for mobile navigation or detail panels; no JavaScript libraries beyond React
@@ -32,7 +32,7 @@ This is a categorized checklist of stretch goals — things worth building beyon
 
 ## 2. Frontend Architecture & Component Design
 
-- [ ] **Component library with Storybook** — install and configure Storybook; document every reusable UI component with stories, props table, and usage examples
+- [x] **Component library with Storybook** — install and configure Storybook; document every reusable UI component with stories, props table, and usage examples
 - [ ] **Design token system** — define a consistent set of Tailwind CSS theme tokens (colours, spacing, typography scale, border radii) in `tailwind.config.ts` — used uniformly across all pages
 - [ ] **Compound component pattern** — implement at least one feature (e.g. Tabs, Accordion, Select) using the compound component pattern for a composable API
 - [ ] **Custom React hooks** — extract at least three pieces of reusable stateful logic into named custom hooks in `/hooks` with corresponding unit tests

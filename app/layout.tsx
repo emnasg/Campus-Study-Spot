@@ -5,20 +5,14 @@
 // It includes the global font, navbar, and footer.
 //
 // STUDENT: Update the metadata below with your actual app name and description.
-// To change fonts, replace Inter with any Google Font from:
-//   https://fonts.google.com/
-//
-// How to change fonts:
-//   1. Import a different font from 'next/font/google'
-//   2. Replace `Inter` with your chosen font
-//   3. Update the CSS variable name if needed
-//   4. Update globals.css to reference the new CSS variable
+// To change fonts, swap the local font source files and keep the shared
+// CSS variable in sync with globals.css.
 //
 // See /docs/styling.md for detailed font configuration guidance.
 // =============================================================================
 
 import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
+import localFont from 'next/font/local';
 import './globals.css';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
@@ -26,11 +20,22 @@ import ThemeToggle from './components/theme-toggle';
 import { AuthProvider } from '@/components/layout/AuthProvider';
 
 // --- Font Configuration ---
-// next/font automatically optimizes fonts — no external requests at runtime.
-// The font is loaded at build time and served as a local asset.
-const inter = Inter({
-  variable: '--font-inter',
-  subsets: ['latin'],
+// The app uses self-hosted Inter variable font files for deterministic rendering.
+const inter = localFont({
+  src: [
+    {
+      path: '../public/fonts/InterVariable.woff2',
+      style: 'normal',
+      weight: '100 900',
+    },
+    {
+      path: '../public/fonts/InterVariable-Italic.woff2',
+      style: 'italic',
+      weight: '100 900',
+    },
+  ],
+  variable: '--font-sans',
+  fallback: ['Arial', 'Helvetica', 'sans-serif'],
   display: 'swap',
 });
 

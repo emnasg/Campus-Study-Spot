@@ -75,32 +75,37 @@ Now you can use `bg-accent`, `text-accent`, etc.
 
 ## Font Configuration
 
-This project uses **Inter** via `next/font/google`. Next.js automatically optimizes fonts — they're downloaded at build time and served as local files, eliminating extra network requests.
+This project uses a self-hosted **Inter** variable font via `next/font/local`. The font files live in `public/fonts` and are bundled with the app for deterministic rendering.
 
 ### How to Change the Font
 
 1. Open `app/layout.tsx`
-2. Replace `Inter` with your chosen font:
+2. Replace the local font source with your chosen files:
 
 ```typescript
 // Before
-import { Inter } from 'next/font/google';
-const inter = Inter({ variable: '--font-inter', subsets: ['latin'] });
+import localFont from 'next/font/local';
+const inter = localFont({
+  src: [
+    { path: '../public/fonts/InterVariable.woff2', style: 'normal', weight: '100 900' },
+    { path: '../public/fonts/InterVariable-Italic.woff2', style: 'italic', weight: '100 900' },
+  ],
+  variable: '--font-sans',
+});
 
-// After — example with Poppins
-import { Poppins } from 'next/font/google';
-const poppins = Poppins({
-  variable: '--font-poppins',
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
+// After — example with a different self-hosted font
+import localFont from 'next/font/local';
+const brandSans = localFont({
+  src: [{ path: '../public/fonts/BrandSans-Variable.woff2', style: 'normal', weight: '100 900' }],
+  variable: '--font-sans',
 });
 ```
 
 3. Update `globals.css` to reference the new CSS variable:
 
 ```css
-@theme inline {
-  --font-sans: var(--font-poppins);
+body {
+  font-family: var(--font-sans), Arial, Helvetica, sans-serif;
 }
 ```
 
@@ -109,13 +114,18 @@ const poppins = Poppins({
 You can import multiple fonts and use them for different purposes:
 
 ```typescript
-import { Inter, JetBrains_Mono } from 'next/font/google';
+import localFont from 'next/font/local';
 
-const inter = Inter({ variable: '--font-inter', subsets: ['latin'] });
-const jetbrains = JetBrains_Mono({ variable: '--font-mono', subsets: ['latin'] });
+const inter = localFont({
+  src: [{ path: '../public/fonts/InterVariable.woff2', style: 'normal', weight: '100 900' }],
+  variable: '--font-sans',
+});
+
+const mono = localFont({
+  src: [{ path: '../public/fonts/YourMonoVariable.woff2', style: 'normal', weight: '100 900' }],
+  variable: '--font-mono',
+});
 ```
-
-Browse available fonts at [fonts.google.com](https://fonts.google.com/).
 
 ## Component Libraries
 

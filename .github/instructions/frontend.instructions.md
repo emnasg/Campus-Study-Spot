@@ -53,3 +53,16 @@ so docs are fetched without ambiguity:
 - Story files must include: a `Default` story, a props table via `argTypes`, and usage examples in the `parameters.docs` block.
 - For core reusable components, include loading, error, and edge-case variants. For app-specific one-off components, include at least one meaningful non-default state.
 - Document props with JSDoc comments on the component's TypeScript interface — Storybook will pick these up automatically for the props table.
+- Every new component file must be accompanied by a `.stories.ts` file in the same directory. Never create a component without one.
+- When asked to create a component, always output TWO files: `ComponentName.tsx` and `ComponentName.stories.ts`
+- Never wait to be asked for the story file separately.
+
+## Typography
+- Define the font scale as CSS variables inside the `@theme` block in `globals.css` —
+  not hardcoded in components.
+- Headlines use **tight tracking** — use `tracking-tight` or `tracking-tighter`
+  Tailwind utilities. Never leave headings at default letter-spacing.
+- All text is **left-aligned** by default. Center alignment is only permitted for
+  single short labels or CTAs inside a contained UI element (e.g. empty state, modal).
+- Typography style is **Swiss / International** — clean, neutral, structured.
+  No decorative fonts, no serif body text, no mixed font families.

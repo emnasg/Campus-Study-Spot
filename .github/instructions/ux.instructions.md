@@ -1,5 +1,6 @@
 ---
-description: "Use when designing or implementing frontend UX behavior, accessibility, transitions, loading/empty/error states, navigation interactions, and responsive patterns for app pages, components, and stories."
+description: "Use when designing or implementing frontend UX behavior, accessibility, transitions, loading/empty/error states, navigation interactions, and responsive patterns for app pages, components, stories, layouts, user flows, navigation, and any UI that students or admins interact with."
+
 applyTo: 'app/**/*.tsx,app/**/*.jsx,components/**/*.tsx,components/**/*.jsx,stories/**'
 ---
 
@@ -165,3 +166,13 @@ Show these four states clearly and consistently across all spot list and detail 
 - Validate inline on blur, not only on submit.
 - Disable submit while requests are in flight and show loading feedback.
 - Do not clear form values after failed submission.
+
+## Typography and layout style
+- The visual style is **Swiss / International Typography** — structured, minimal,
+  neutral. No decorative elements, no ornamental type treatments.
+- All text defaults to **left-aligned**. Never use center alignment for body text,
+  lists, or navigation. Center only short isolated labels where layout demands it.
+- Headlines must always use **tight tracking** (`tracking-tight` or
+  `tracking-tighter`). Loose or default tracking on headings is not permitted.
+- Let whitespace and typographic hierarchy do the work — not size alone.
+  Use weight and tracking to create contrast between heading levels.

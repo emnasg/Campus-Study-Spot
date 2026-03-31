@@ -50,6 +50,18 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 const protectedRoutes = ['/dashboard', '/profile', '/admin/dashboard'];
 
+const hasSupabaseSessionCookie = (request: NextRequest): boolean => {
+  const legacyToken = request.cookies.get('sb-access-token')?.value;
+  if (legacyToken) {
+    return true;
+  }
+
+  const authTokenPattern = /^sb-.*-auth-token(?:\.\d+)?$/;
+  return request.cookies
+    .getAll()
+    .some((cookie) => authTokenPattern.test(cookie.name) && cookie.value.length > 0);
+};
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -58,9 +70,9 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Get Supabase session from cookies
-  const supabaseToken = request.cookies.get('sb-access-token')?.value;
-  if (!supabaseToken) {
+  // Detect Supabase session cookies. Support legacy sb-access-token and
+  // current sb-<project-ref>-auth-token cookie names.
+  if (!hasSupabaseSessionCookie(request)) {
     // Not authenticated
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('redirect', pathname);
