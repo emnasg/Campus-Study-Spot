@@ -15,6 +15,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { useAuth } from '@/components/layout/AuthProvider';
 
 // STUDENT: Update these pricing tiers with your actual plans
 const tiers = [
@@ -54,14 +55,19 @@ const tiers = [
 
 export default function PricingPage() {
   const [loading, setLoading] = useState(false);
+  const { user, loading: authLoading } = useAuth();
 
   async function handleUpgrade() {
+    if (!user?.email) {
+      alert('You must be logged in to upgrade.');
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch('/api/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plan: 'premium', email: '' }), // TODO: Replace with real user email
+        body: JSON.stringify({ plan: 'premium', email: user.email }),
       });
       const data = await res.json();
       if (data.url) {
@@ -139,10 +145,10 @@ export default function PricingPage() {
                   See /docs/payments.md for Stripe integration guidance. */}
               <Link
                 href="#"
-                onClick={loading ? undefined : handleUpgrade}
-                className={`mt-8 block w-full rounded-lg px-4 py-3 text-center text-sm font-medium transition-colors bg-primary text-primary-foreground hover:bg-primary/90 ${loading ? 'opacity-50 pointer-events-none' : ''}`}
-                aria-disabled={loading}
-                tabIndex={loading ? -1 : 0}
+                onClick={loading || authLoading ? undefined : handleUpgrade}
+                className={`mt-8 block w-full rounded-lg px-4 py-3 text-center text-sm font-medium transition-colors bg-primary text-primary-foreground hover:bg-primary/90 ${loading || authLoading ? 'opacity-50 pointer-events-none' : ''}`}
+                aria-disabled={loading || authLoading}
+                tabIndex={loading || authLoading ? -1 : 0}
               >
                 {loading ? 'Redirecting...' : tier.cta}
               </Link>
