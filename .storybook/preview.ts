@@ -16,6 +16,21 @@ const preview: Preview = {
       // 'off' - skip a11y checks entirely
       test: 'todo',
     },
+
+    // Provide mocked Next.js routing context for browser tests
+    nextjs: {
+      appDirectory: true,
+      navigation: {
+        pathname: '/dashboard',
+        query: {},
+        push: () => {},
+        replace: () => {},
+        prefetch: () => {},
+        back: () => {},
+        forward: () => {},
+        refresh: () => {},
+      },
+    },
   },
 };
 

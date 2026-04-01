@@ -231,7 +231,7 @@ interface ApiError {
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| `GET` | `/api/spots` | Student or Admin | List all spots. Optional `?spotType=standard\|premium` and `?status=` filters. |
+| `GET` | `/api/spots` | Student or Admin | List all spots. Optional `?spotType=standard\|premium`, `?status=`, `?time=HH:MM[:SS]`, and repeatable `?restriction=` filters. |
 | `GET` | `/api/spots/[id]` | Student or Admin | Get a single spot by UUID. Returns `404` if not found. |
 | `POST` | `/api/spots` | **Admin only** | Create a new spot. Returns `403` for non-admin users. |
 
