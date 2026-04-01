@@ -14,6 +14,18 @@ applyTo: "app/api/**,lib/supabase/**,lib/auth/**,supabase/migrations/**,lib/open
 ## Context7 library references
 When generating backend code, use these exact Context7 IDs:
 
+- Context7 is mandatory before generating backend code that depends on these
+  libraries.
+- If a Context7 request fails, retry automatically with this policy:
+  1. Up to 3 attempts total.
+  2. Exponential backoff delays of 1s, 2s, and 4s.
+  3. Retry transient failures only (timeouts, network errors, 5xx, and rate
+     limits).
+  4. For 401/403 auth failures, retry at most once, then report the auth
+     failure and continue with repository-local evidence.
+- Report whether Context7 was attempted, how many retries were used, and why
+  fallback behavior was used when docs remain unavailable.
+
 | Library | Context7 ID |
 |---|---|
 | Next.js Route Handlers | `/vercel/next.js` |

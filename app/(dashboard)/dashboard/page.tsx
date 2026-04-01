@@ -24,7 +24,14 @@ export const metadata: Metadata = {
   description: 'Browse available standard and premium campus study spots.',
 };
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string>>;
+}) {
+  const awaited = await searchParams;
+  const reason = awaited.reason;
+
   return (
     <div>
       <div>
@@ -34,6 +41,12 @@ export default async function DashboardPage() {
           tags.
         </p>
       </div>
+
+      {reason === 'admin_required' && (
+        <div className="mt-6 rounded-lg border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-warning">
+          Admin access required. You have been redirected to the student dashboard.
+        </div>
+      )}
 
       <div className="mt-8">
         <SpotListSurface />

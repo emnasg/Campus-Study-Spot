@@ -1,4 +1,4 @@
-export const implementedApiPaths = ['/api/health', '/api/example'] as const;
+export const implementedApiPaths = ['/api/health', '/api/example', '/api/spots/{id}'] as const;
 
 export const openApiSpec = {
   openapi: '3.1.0',
@@ -23,6 +23,11 @@ export const openApiSpec = {
       name: 'Example Items',
       description:
         'Authenticated demo endpoints showing the project API contract patterns for list and create flows.',
+    },
+    {
+      name: 'Spots',
+      description:
+        'Study spot discovery and detail endpoints for students to browse and view booking-relevant information.',
     },
   ],
   components: {
@@ -159,6 +164,103 @@ export const openApiSpec = {
             required: ['fieldErrors'],
           },
         ],
+      },
+      Spot: {
+        type: 'object',
+        additionalProperties: false,
+        required: [
+          'id',
+          'adminOwnerId',
+          'title',
+          'location',
+          'capacity',
+          'spotType',
+          'experienceFeatures',
+          'restrictions',
+          'extensionAllowed',
+          'extensionTicketCost',
+          'openFrom',
+          'openUntil',
+          'status',
+          'createdAt',
+          'updatedAt',
+        ],
+        properties: {
+          id: {
+            type: 'string',
+            format: 'uuid',
+          },
+          adminOwnerId: {
+            type: 'string',
+            format: 'uuid',
+          },
+          title: {
+            type: 'string',
+          },
+          location: {
+            type: 'string',
+          },
+          capacity: {
+            type: 'integer',
+            minimum: 1,
+          },
+          spotType: {
+            type: 'string',
+            enum: ['standard', 'premium'],
+          },
+          experienceFeatures: {
+            type: 'array',
+            items: {
+              type: 'string',
+            },
+          },
+          restrictions: {
+            type: 'array',
+            items: {
+              type: 'string',
+            },
+          },
+          extensionAllowed: {
+            type: 'boolean',
+          },
+          extensionTicketCost: {
+            type: 'number',
+            minimum: 0,
+          },
+          openFrom: {
+            type: 'string',
+            format: 'time',
+          },
+          openUntil: {
+            type: 'string',
+            format: 'time',
+          },
+          status: {
+            type: 'string',
+            enum: ['available', 'pending_approval', 'reserved', 'in_use', 'maintenance'],
+          },
+          createdAt: {
+            type: 'string',
+            format: 'date-time',
+          },
+          updatedAt: {
+            type: 'string',
+            format: 'date-time',
+          },
+        },
+      },
+      SpotDetailResponse: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['data', 'message'],
+        properties: {
+          data: {
+            $ref: '#/components/schemas/Spot',
+          },
+          message: {
+            type: 'string',
+          },
+        },
       },
     },
   },
@@ -373,6 +475,118 @@ export const openApiSpec = {
                 example: {
                   error: 'Internal Server Error',
                   message: 'Failed to create item',
+                  statusCode: 500,
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    '/api/spots/{id}': {
+      get: {
+        tags: ['Spots'],
+        summary: 'Get spot detail by ID',
+        description:
+          'Returns detailed information for a single study spot including booking availability context.',
+        parameters: [
+          {
+            name: 'id',
+            in: 'path',
+            required: true,
+            schema: {
+              type: 'string',
+              format: 'uuid',
+            },
+            description: 'The UUID of the spot',
+          },
+        ],
+        responses: {
+          '200': {
+            description: 'Spot retrieved successfully.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/SpotDetailResponse',
+                },
+                example: {
+                  data: {
+                    id: '11111111-1111-1111-1111-111111111111',
+                    adminOwnerId: '22222222-2222-2222-2222-222222222222',
+                    title: 'Library Quiet Pod',
+                    location: 'Level 2, East Wing',
+                    capacity: 4,
+                    spotType: 'standard',
+                    experienceFeatures: [],
+                    restrictions: ['No food'],
+                    extensionAllowed: true,
+                    extensionTicketCost: 2,
+                    openFrom: '08:00:00',
+                    openUntil: '22:00:00',
+                    status: 'available',
+                    createdAt: '2026-03-26T12:00:00.000Z',
+                    updatedAt: '2026-03-26T12:00:00.000Z',
+                  },
+                  message: 'Spot retrieved successfully',
+                },
+              },
+            },
+          },
+          '401': {
+            description: 'The caller is not authenticated.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+                example: {
+                  error: 'Unauthorized',
+                  message: 'You must be signed in to view spot details',
+                  statusCode: 401,
+                },
+              },
+            },
+          },
+          '403': {
+            description: 'RLS policy denies access to this spot.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+                example: {
+                  error: 'Forbidden',
+                  message: 'Spot access blocked by policy',
+                  statusCode: 403,
+                },
+              },
+            },
+          },
+          '404': {
+            description: 'Spot not found.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+                example: {
+                  error: 'Not Found',
+                  message: 'Spot not found',
+                  statusCode: 404,
+                },
+              },
+            },
+          },
+          '500': {
+            description: 'Unexpected server error while fetching the spot.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+                example: {
+                  error: 'Internal Server Error',
+                  message: 'Failed to retrieve spot',
                   statusCode: 500,
                 },
               },

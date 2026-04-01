@@ -18,6 +18,7 @@ import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import ThemeToggle from './components/theme-toggle';
 import { AuthProvider } from '@/components/layout/AuthProvider';
+import { ToastProvider } from '@/components/ui/toast';
 
 // --- Font Configuration ---
 // The app uses self-hosted Inter variable font files for deterministic rendering.
@@ -54,12 +55,14 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en" className={inter.variable}>
       <body>
-        <AuthProvider>
-          <ThemeToggle /> {/* Renders toggle globally on all pages */}
-          <Navbar />
-          <main>{children}</main>
-          <Footer />
-        </AuthProvider>
+        <ToastProvider>
+          <AuthProvider>
+            <ThemeToggle /> {/* Renders toggle globally on all pages */}
+            <Navbar />
+            <main>{children}</main>
+            <Footer />
+          </AuthProvider>
+        </ToastProvider>
       </body>
     </html>
   );

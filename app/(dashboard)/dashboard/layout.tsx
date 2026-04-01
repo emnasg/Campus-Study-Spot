@@ -11,7 +11,7 @@ export default async function StudentDashboardLayout({
   } = await supabase.auth.getUser();
 
   if (!user) {
-    redirect('/login');
+    redirect('/login?reason=auth_required');
   }
 
   if (isAdminUser(user)) {

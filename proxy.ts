@@ -76,6 +76,7 @@ export async function proxy(request: NextRequest) {
     // Not authenticated
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('redirect', pathname);
+    loginUrl.searchParams.set('reason', 'auth_required');
     return NextResponse.redirect(loginUrl);
   }
 
@@ -86,7 +87,9 @@ export async function proxy(request: NextRequest) {
     // Here, we only check a cookie for demonstration; do not rely on this alone.
     const role = request.cookies.get('sb-role')?.value;
     if (role !== 'admin') {
-      return NextResponse.redirect(new URL('/dashboard', request.url));
+      const dashboardUrl = new URL('/dashboard', request.url);
+      dashboardUrl.searchParams.set('reason', 'admin_required');
+      return NextResponse.redirect(dashboardUrl);
     }
   }
 

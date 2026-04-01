@@ -65,11 +65,33 @@ describe('middleware route protection', () => {
     const req = mockRequest('/admin/dashboard', { 'sb-access-token': 'token', 'sb-role': 'user' });
     const res = await middleware(req);
     expect(res.headers.get('location')).toContain('/dashboard');
+    expect(res.headers.get('location')).toContain('reason=admin_required');
   });
 
   it('allows admin user to /admin/dashboard', async () => {
     const req = mockRequest('/admin/dashboard', { 'sb-access-token': 'token', 'sb-role': 'admin' });
     const res = await middleware(req);
     expect(isNextResponseNext(res)).toBe(true);
+  });
+
+  it('includes auth_required reason when redirecting unauthenticated users to login', async () => {
+    const req = mockRequest('/dashboard');
+    const res = await middleware(req);
+    expect(res.headers.get('location')).toContain('/login');
+    expect(res.headers.get('location')).toContain('reason=auth_required');
+  });
+
+  it('preserves redirect parameter when redirecting to login', async () => {
+    const req = mockRequest('/dashboard');
+    const res = await middleware(req);
+    const location = res.headers.get('location');
+    expect(location).toContain('redirect=%2Fdashboard');
+  });
+
+  it('includes admin_required reason when redirecting non-admin from admin route', async () => {
+    const req = mockRequest('/admin/dashboard', { 'sb-access-token': 'token', 'sb-role': 'user' });
+    const res = await middleware(req);
+    const location = res.headers.get('location');
+    expect(location).toContain('reason=admin_required');
   });
 });

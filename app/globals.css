@@ -24,6 +24,10 @@
   --muted-foreground: #737373;
   --border: #e5e5e5;
   --skeleton: #e5e5e5;
+  --success: #0f7b49;
+  --warning: #b85c00;
+  --info: #005ba4;
+  --destructive: #b42318;
 }
 
 /* --- Tailwind Theme Integration --- */
@@ -38,6 +42,10 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
   --color-skeleton: var(--skeleton);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-destructive: var(--destructive);
 }
 
 /* --- Dark Mode --- */
@@ -69,6 +77,10 @@
   --muted-foreground: #a3a3a3; /* Muted text token. */
   --border: #404040; /* Border token for dark UI. */
   --skeleton: #404040; /* Skeleton token for loading surfaces. */
+  --success: #2db36f; /* Success token for confirmations. */
+  --warning: #f0a340; /* Warning token for access or caution states. */
+  --info: #5fb1ff; /* Informational token for redirects and guidance. */
+  --destructive: #ff6b5e; /* Error token for destructive and failure states. */
 }
 
 body {

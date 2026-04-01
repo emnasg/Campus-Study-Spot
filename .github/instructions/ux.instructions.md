@@ -14,6 +14,19 @@ applyTo: 'app/**/*.tsx,app/**/*.jsx,components/**/*.tsx,components/**/*.jsx,stor
 | shadcn/ui | `/shadcn-ui/ui` |
 | React | `/facebook/react` |
 
+## Context7 requirement
+- Context7 is mandatory before generating UX-related code that depends on the
+  libraries listed above.
+- If a Context7 request fails, retry automatically with this policy:
+  1. Up to 3 attempts total.
+  2. Exponential backoff delays of 1s, 2s, and 4s.
+  3. Retry transient failures only (timeouts, network errors, 5xx, and rate
+     limits).
+  4. For 401/403 auth failures, retry at most once, then report the auth
+     failure and continue with repository-local evidence.
+- Report whether Context7 was attempted, how many retries were used, and why
+  fallback behavior was used when docs remain unavailable.
+
 ## Scope
 - Governs UX behavior, state handling, interaction patterns, and accessibility outcomes.
 - Keep framework and component architecture rules in `frontend.instructions.md`.

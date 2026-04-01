@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import type { ReactElement } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -229,70 +230,76 @@ export default function SpotListSurface({
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
       {viewSpots.map((spot) => (
-        <Card key={spot.id}>
-          <CardContent className="p-5">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-lg font-semibold text-foreground">{spot.title}</h3>
-                <p className="mt-1 text-sm text-muted-foreground">{spot.location}</p>
+        <Link
+          key={spot.id}
+          href={`/dashboard/spots/${spot.id}`}
+          className="transition hover:opacity-80"
+        >
+          <Card className="h-full transition hover:shadow-lg">
+            <CardContent className="p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-semibold text-foreground">{spot.title}</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">{spot.location}</p>
+                </div>
+                <Badge variant="secondary" className="font-medium">
+                  Capacity {spot.capacity}
+                </Badge>
               </div>
-              <Badge variant="secondary" className="font-medium">
-                Capacity {spot.capacity}
-              </Badge>
-            </div>
 
-            <div className="mt-4 flex flex-wrap gap-2">
-              <Badge>{spotTypeLabels[spot.spotType]}</Badge>
-              <Badge variant="secondary">{spotStatusLabels[spot.status]}</Badge>
-            </div>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Badge>{spotTypeLabels[spot.spotType]}</Badge>
+                <Badge variant="secondary">{spotStatusLabels[spot.status]}</Badge>
+              </div>
 
-            <div className="mt-5">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Feature Tags
-              </p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {spot.experienceFeatures.length > 0 ? (
-                  spot.experienceFeatures.map((feature) => (
-                    <Badge
-                      key={`${spot.id}-feature-${feature}`}
-                      variant="secondary"
-                      className="font-medium"
-                    >
-                      {formatTagLabel(feature)}
+              <div className="mt-5">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Feature Tags
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {spot.experienceFeatures.length > 0 ? (
+                    spot.experienceFeatures.map((feature) => (
+                      <Badge
+                        key={`${spot.id}-feature-${feature}`}
+                        variant="secondary"
+                        className="font-medium"
+                      >
+                        {formatTagLabel(feature)}
+                      </Badge>
+                    ))
+                  ) : (
+                    <Badge variant="outline" className="text-muted-foreground">
+                      None
                     </Badge>
-                  ))
-                ) : (
-                  <Badge variant="outline" className="text-muted-foreground">
-                    None
-                  </Badge>
-                )}
+                  )}
+                </div>
               </div>
-            </div>
 
-            <div className="mt-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Restrictions
-              </p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {spot.restrictions.length > 0 ? (
-                  spot.restrictions.map((restriction) => (
-                    <Badge
-                      key={`${spot.id}-restriction-${restriction}`}
-                      variant="outline"
-                      className="font-medium"
-                    >
-                      {formatTagLabel(restriction)}
+              <div className="mt-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Restrictions
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {spot.restrictions.length > 0 ? (
+                    spot.restrictions.map((restriction) => (
+                      <Badge
+                        key={`${spot.id}-restriction-${restriction}`}
+                        variant="outline"
+                        className="font-medium"
+                      >
+                        {formatTagLabel(restriction)}
+                      </Badge>
+                    ))
+                  ) : (
+                    <Badge variant="outline" className="text-muted-foreground">
+                      None
                     </Badge>
-                  ))
-                ) : (
-                  <Badge variant="outline" className="text-muted-foreground">
-                    None
-                  </Badge>
-                )}
+                  )}
+                </div>
               </div>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        </Link>
       ))}
     </div>
   );

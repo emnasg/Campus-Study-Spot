@@ -2,11 +2,20 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useToast } from '@/components/ui/toast';
+import { getSafeInternalRedirectPath } from '@/lib/navigation/safe-redirect';
 import { createClient } from '@/lib/supabase/client';
 
 export default function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const { showToast } = useToast();
+  const reason = searchParams.get('reason');
+  const rawRedirectTo = searchParams.get('redirect');
+  const redirectTo = getSafeInternalRedirectPath(rawRedirectTo, '/dashboard');
+  const redirectLabel = getSafeInternalRedirectPath(rawRedirectTo, '');
+
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -35,8 +44,13 @@ export default function LoginForm() {
         return;
       }
 
-      setStatusMessage('Login successful. Redirecting to dashboard.');
-      router.push('/dashboard');
+      setStatusMessage('Login successful.');
+      showToast({
+        variant: 'success',
+        title: 'Welcome back',
+        description: `You're now logged in.`,
+      });
+      router.push(redirectTo);
       router.refresh();
     } catch (error) {
       console.error('Unexpected login error:', error);
@@ -56,6 +70,12 @@ export default function LoginForm() {
             Log in to your Campus Study Spot Finder account
           </p>
         </div>
+
+        {reason === 'auth_required' && (
+          <div className="mt-6 rounded-lg border border-info/30 bg-info/10 px-4 py-3 text-sm text-info">
+            You need to log in to access {redirectLabel || 'this page'}.
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="mt-8 space-y-6">
           <p aria-live="polite" className="sr-only">

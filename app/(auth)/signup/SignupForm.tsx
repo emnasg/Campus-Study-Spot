@@ -3,10 +3,12 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useToast } from '@/components/ui/toast';
 import { createClient } from '@/lib/supabase/client';
 
 export default function SignupForm() {
   const router = useRouter();
+  const { showToast } = useToast();
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -50,6 +52,11 @@ export default function SignupForm() {
       }
 
       setStatusMessage('Signup successful. Redirecting to dashboard.');
+      showToast({
+        variant: 'success',
+        title: 'Account created',
+        description: 'Opening your dashboard.',
+      });
       router.push('/dashboard');
       router.refresh();
     } catch (error) {

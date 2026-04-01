@@ -22,7 +22,7 @@ This is a categorized checklist of stretch goals — things worth building beyon
 - [ ] **Modal and dialog system** — reusable, accessible modal component with focus trap, `Escape` to close, and scroll lock
 - [ ] **Drawer / side-panel navigation** — slide-in drawer for mobile navigation or detail panels; no JavaScript libraries beyond React
 - [ ] **Onboarding flow** — step-by-step guided tour for new users that highlights key features and can be dismissed or replayed
-- [ ] **Empty state designs** — purpose-built empty state UI (illustration + message + CTA) for every list or data view with no results
+- [x] **Empty state designs** — purpose-built empty state UI (illustration + message + CTA) for every list or data view with no results
 - [ ] **Command palette** — keyboard-activated command palette (`⌘K`) for quick navigation and actions (cmdk or custom implementation)
 - [ ] **Breadcrumb navigation** — dynamic, accessible breadcrumb component reflecting the current route hierarchy on all inner pages
 - [ ] **Interactive data table** — sortable columns, column visibility toggles, inline row actions, and accessible keyboard navigation
