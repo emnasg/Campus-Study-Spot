@@ -51,13 +51,13 @@ export default function SignupForm() {
         return;
       }
 
-      setStatusMessage('Signup successful. Redirecting to dashboard.');
+      setStatusMessage('Signup successful. Redirecting to pricing.');
       showToast({
         variant: 'success',
         title: 'Account created',
-        description: 'Opening your dashboard.',
+        description: 'Choose your plan to continue.',
       });
-      router.push('/dashboard');
+      router.push('/pricing');
       router.refresh();
     } catch (error) {
       console.error('Unexpected signup error:', error);

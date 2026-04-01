@@ -44,13 +44,40 @@ export default function LoginForm() {
         return;
       }
 
-      setStatusMessage('Login successful.');
-      showToast({
-        variant: 'success',
-        title: 'Welcome back',
-        description: `You're now logged in.`,
-      });
-      router.push(redirectTo);
+      setStatusMessage('Login successful. Checking subscription...');
+
+      const start = Date.now();
+      let subscriptionPlan: string | null = null;
+
+      while (Date.now() - start < 2000) {
+        try {
+          const res = await fetch('/api/subscriptions');
+          const data = await res.json();
+          if (data?.data && ['free', 'premium'].includes(data.data.plan)) {
+            subscriptionPlan = data.data.plan;
+            break;
+          }
+        } catch {}
+        await new Promise((r) => setTimeout(r, 200));
+      }
+
+      if (!subscriptionPlan) {
+        showToast({
+          variant: 'success',
+          title: 'Welcome back',
+          description: 'Choose your plan to continue.',
+        });
+        router.push('/pricing');
+      } else {
+        setStatusMessage('Login successful.');
+        showToast({
+          variant: 'success',
+          title: 'Welcome back',
+          description: `You're now logged in.`,
+        });
+        router.push(redirectTo);
+      }
+
       router.refresh();
     } catch (error) {
       console.error('Unexpected login error:', error);

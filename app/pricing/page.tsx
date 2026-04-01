@@ -13,8 +13,8 @@
 // You must implement payment processing as part of your project requirements.
 // =============================================================================
 
-import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@/components/layout/AuthProvider';
 
 // STUDENT: Update these pricing tiers with your actual plans
@@ -54,15 +54,39 @@ const tiers = [
 ];
 
 export default function PricingPage() {
-  const [loading, setLoading] = useState(false);
+  const [freeLoading, setFreeLoading] = useState(false);
+  const [upgradeLoading, setUpgradeLoading] = useState(false);
+  const [userPlan, setUserPlan] = useState<string | null>(null);
   const { user, loading: authLoading } = useAuth();
+  const searchParams = useSearchParams();
+  const subscriptionReason = searchParams.get('reason');
+  const showSubscriptionBanner =
+    subscriptionReason === 'subscription-required' ||
+    subscriptionReason === 'subscription_required';
+
+  useEffect(() => {
+    if (!user) {
+      return;
+    }
+
+    fetch('/api/subscriptions')
+      .then((r) => r.json())
+      .then((data) => {
+        if (data?.data?.plan) {
+          setUserPlan(data.data.plan);
+        }
+      })
+      .catch(() => {
+        // User not logged in or no subscription
+      });
+  }, [user]);
 
   async function handleUpgrade() {
     if (!user?.email) {
       alert('You must be logged in to upgrade.');
       return;
     }
-    setLoading(true);
+    setUpgradeLoading(true);
     try {
       const res = await fetch('/api/checkout', {
         method: 'POST',
@@ -78,13 +102,36 @@ export default function PricingPage() {
     } catch (err) {
       alert('Error: ' + err);
     } finally {
-      setLoading(false);
+      setUpgradeLoading(false);
+    }
+  }
+
+  async function handleFree() {
+    setFreeLoading(true);
+    try {
+      const res = await fetch('/api/subscription/free', { method: 'POST' });
+      if (res.ok) {
+        window.location.href = '/dashboard';
+      } else {
+        const data = await res.json();
+        alert(data.error || 'Failed to activate Free plan');
+      }
+    } catch (err) {
+      alert('Error: ' + err);
+    } finally {
+      setFreeLoading(false);
     }
   }
 
   return (
     <div className="px-4 py-20 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
+        {showSubscriptionBanner && (
+          <div className="mb-10 rounded-lg border border-yellow-300 bg-yellow-50 px-6 py-4 text-center text-sm font-medium text-yellow-800 dark:border-yellow-600 dark:bg-yellow-950 dark:text-yellow-300">
+            Only subscribed users can book study spots. Choose a plan below to continue.
+          </div>
+        )}
+
         {/* --- Header --- */}
         <div className="text-center">
           <h1 className="text-4xl font-bold tracking-tight text-foreground sm:text-5xl">
@@ -143,15 +190,37 @@ export default function PricingPage() {
 
               {/* STUDENT: Wire this button to your payment processing.
                   See /docs/payments.md for Stripe integration guidance. */}
-              <Link
-                href="#"
-                onClick={loading || authLoading ? undefined : handleUpgrade}
-                className={`mt-8 block w-full rounded-lg px-4 py-3 text-center text-sm font-medium transition-colors bg-primary text-primary-foreground hover:bg-primary/90 ${loading || authLoading ? 'opacity-50 pointer-events-none' : ''}`}
-                aria-disabled={loading || authLoading}
-                tabIndex={loading || authLoading ? -1 : 0}
-              >
-                {loading ? 'Redirecting...' : tier.cta}
-              </Link>
+              {tier.name === 'Free' ? (
+                <button
+                  type="button"
+                  onClick={freeLoading || userPlan === 'free' ? undefined : handleFree}
+                  disabled={userPlan === 'free'}
+                  className={`mt-8 block w-full rounded-lg px-4 py-3 text-center text-sm font-medium transition-colors ${
+                    userPlan === 'free'
+                      ? 'bg-muted text-muted-foreground cursor-not-allowed opacity-60'
+                      : 'bg-primary text-primary-foreground hover:bg-primary/90 ' +
+                        (freeLoading ? 'opacity-50 pointer-events-none' : '')
+                  }`}
+                  aria-disabled={freeLoading || userPlan === 'free'}
+                  tabIndex={freeLoading || userPlan === 'free' ? -1 : 0}
+                >
+                  {freeLoading
+                    ? 'Processing...'
+                    : userPlan === 'free'
+                      ? 'Enjoy your free subscription!'
+                      : tier.cta}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={upgradeLoading ? undefined : handleUpgrade}
+                  className={`mt-8 block w-full rounded-lg px-4 py-3 text-center text-sm font-medium transition-colors bg-primary text-primary-foreground hover:bg-primary/90 ${upgradeLoading ? 'opacity-50 pointer-events-none' : ''}`}
+                  aria-disabled={upgradeLoading}
+                  tabIndex={upgradeLoading ? -1 : 0}
+                >
+                  {upgradeLoading ? 'Redirecting...' : tier.cta}
+                </button>
+              )}
             </div>
           ))}
         </div>

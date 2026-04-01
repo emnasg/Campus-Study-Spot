@@ -16,8 +16,9 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { isAdminUser } from '@/lib/auth/roles';
 import { adminDashboardNavItems } from '@/lib/navigation/admin-dashboard';
 import { studentDashboardNavItems } from '@/lib/navigation/student-dashboard';
@@ -32,9 +33,12 @@ const marketingNavItems = [
 
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const { user, loading, signOut } = useAuth();
+  const [currentPlan, setCurrentPlan] = useState<string | null>(null);
+  const router = useRouter();
+  const { user, loading, hasSubscription, signOut } = useAuth();
   const isAdmin = user ? isAdminUser(user) : false;
   const isStudent = user ? !isAdmin : false;
+  const showUpgradeCta = isStudent && currentPlan === 'free';
   const desktopLinks = loading
     ? []
     : isAdmin
@@ -42,7 +46,28 @@ export default function Navbar() {
       : isStudent
         ? studentDashboardNavItems
         : marketingNavItems;
-  const logoHref = loading ? '/' : isAdmin ? '/admin/dashboard' : isStudent ? '/dashboard' : '/';
+  const logoHref = loading ? '/' : isAdmin ? '/admin/dashboard' : '/';
+
+  const handleNavClick = (
+    event: React.MouseEvent,
+    link: { href: string; requiresSubscription?: boolean }
+  ): void => {
+    if (link.requiresSubscription && !hasSubscription) {
+      event.preventDefault();
+      router.push('/pricing?reason=subscription-required');
+    }
+  };
+
+  useEffect(() => {
+    if (!user) {
+      return;
+    }
+
+    fetch('/api/subscriptions')
+      .then((res) => res.json())
+      .then((data) => setCurrentPlan(data?.data?.plan ?? null))
+      .catch(() => setCurrentPlan(null));
+  }, [user]);
 
   const handleSignOut = async (): Promise<void> => {
     await signOut();
@@ -103,6 +128,7 @@ export default function Navbar() {
               <Link
                 key={link.href}
                 href={link.href}
+                onClick={(event) => handleNavClick(event, link)}
                 className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
               >
                 {link.label}
@@ -117,6 +143,15 @@ export default function Navbar() {
                 <span className="text-sm font-medium text-muted-foreground">
                   Welcome{user.email ? `, ${user.email}` : ''}!
                 </span>
+                {showUpgradeCta && (
+                  <button
+                    type="button"
+                    onClick={() => router.push('/pricing')}
+                    className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+                  >
+                    Upgrade to Premium
+                  </button>
+                )}
                 <button
                   onClick={() => {
                     void handleSignOut();
@@ -191,7 +226,10 @@ export default function Navbar() {
                   key={link.href}
                   href={link.href}
                   className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-                  onClick={() => setMobileMenuOpen(false)}
+                  onClick={(event) => {
+                    handleNavClick(event, link);
+                    setMobileMenuOpen(false);
+                  }}
                 >
                   {link.label}
                 </Link>
@@ -202,6 +240,18 @@ export default function Navbar() {
                   <span className="px-3 py-2 text-sm font-medium text-muted-foreground">
                     Welcome{user.email ? `, ${user.email}` : ''}!
                   </span>
+                  {showUpgradeCta && (
+                    <button
+                      type="button"
+                      className="mx-3 rounded-lg bg-primary px-4 py-2 text-center text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        router.push('/pricing');
+                      }}
+                    >
+                      Upgrade to Premium
+                    </button>
+                  )}
                   <button
                     onClick={() => {
                       void handleSignOut();

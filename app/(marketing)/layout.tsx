@@ -10,12 +10,8 @@ export default async function MarketingLayout({
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (user) {
-    if (isAdminUser(user)) {
-      redirect('/admin/dashboard');
-    }
-
-    redirect('/dashboard');
+  if (user && isAdminUser(user)) {
+    redirect('/admin/dashboard');
   }
 
   return <>{children}</>;

@@ -14,6 +14,7 @@ import type { User } from '@supabase/supabase-js';
 interface AuthContextType {
   user: User | null;
   loading: boolean;
+  hasSubscription: boolean;
   signOut: () => Promise<void>;
 }
 
@@ -28,6 +29,7 @@ export function useAuth(): AuthContextType {
 export function AuthProvider({ children }: { children: ReactNode }): React.ReactElement {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [hasSubscription, setHasSubscription] = useState(false);
   const supabase = createClient();
   const router = useRouter();
 
@@ -36,10 +38,26 @@ export function AuthProvider({ children }: { children: ReactNode }): React.React
     supabase.auth.getUser().then(({ data: { user } }) => {
       setUser(user ?? null);
       setLoading(false);
+
+      if (user) {
+        fetch('/api/subscriptions')
+          .then((response) => response.json())
+          .then((data) => setHasSubscription(Boolean(data?.data)))
+          .catch(() => setHasSubscription(false));
+      }
     });
     // Listen for auth state changes
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null);
+
+      if (session?.user) {
+        fetch('/api/subscriptions')
+          .then((response) => response.json())
+          .then((data) => setHasSubscription(Boolean(data?.data)))
+          .catch(() => setHasSubscription(false));
+      } else {
+        setHasSubscription(false);
+      }
     });
     return () => {
       listener?.subscription.unsubscribe();
@@ -56,5 +74,9 @@ export function AuthProvider({ children }: { children: ReactNode }): React.React
     });
   };
 
-  return <AuthContext.Provider value={{ user, loading, signOut }}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={{ user, loading, hasSubscription, signOut }}>
+      {children}
+    </AuthContext.Provider>
+  );
 }

@@ -18,6 +18,19 @@ export default async function StudentDashboardLayout({
     redirect('/admin/dashboard');
   }
 
+  const { data: subscription } = await supabase
+    .from('subscriptions')
+    .select('id')
+    .eq('student_id', user.id)
+    .eq('status', 'active')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (!subscription) {
+    redirect('/pricing?reason=subscription-required');
+  }
+
   return (
     <div className="px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">{children}</div>
