@@ -2,7 +2,7 @@
 
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import LoginForm from '@/app/(auth)/login/LoginForm';
 import { ToastProvider } from '@/components/ui/toast';
@@ -34,6 +34,12 @@ describe('LoginForm toast feedback', () => {
     mockRefresh.mockReset();
     mockSignInWithPassword.mockReset();
     mockSearchParams = new URLSearchParams('redirect=%2Fdashboard%2Fspots%2Fspot-1');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        json: async () => ({ data: { plan: 'premium' } }),
+      })
+    );
   });
 
   it('shows a success toast before redirecting after login', async () => {
@@ -57,8 +63,8 @@ describe('LoginForm toast feedback', () => {
       });
     });
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Welcome back');
-    expect(screen.getByText("You're now logged in.")).toBeInTheDocument();
+    const successToast = await screen.findByRole('status');
+    expect(successToast).toHaveTextContent("You're now logged in.");
     expect(mockPush).toHaveBeenCalledWith('/dashboard/spots/spot-1');
     expect(mockRefresh).toHaveBeenCalled();
   });
@@ -101,5 +107,9 @@ describe('LoginForm toast feedback', () => {
     await waitFor(() => {
       expect(mockPush).toHaveBeenCalledWith('/dashboard');
     });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 });

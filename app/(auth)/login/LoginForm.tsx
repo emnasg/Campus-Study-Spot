@@ -7,6 +7,8 @@ import { useToast } from '@/components/ui/toast';
 import { getSafeInternalRedirectPath } from '@/lib/navigation/safe-redirect';
 import { createClient } from '@/lib/supabase/client';
 
+type FieldErrors = Record<'email' | 'password', string | null>;
+
 export default function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -16,18 +18,74 @@ export default function LoginForm() {
   const redirectTo = getSafeInternalRedirectPath(rawRedirectTo, '/dashboard');
   const redirectLabel = getSafeInternalRedirectPath(rawRedirectTo, '');
 
+  // Form data state
   const [formData, setFormData] = useState({
     email: '',
     password: '',
   });
+
+  // Error and status states
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Field-level validation state
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({
+    email: null,
+    password: null,
+  });
+  const [touched, setTouched] = useState<Record<'email' | 'password', boolean>>({
+    email: false,
+    password: false,
+  });
+
+  // Validation functions
+  const validateEmail = (email: string): string | null => {
+    if (!email) return 'Email is required';
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) return 'Please enter a valid email address';
+    return null;
+  };
+
+  const validatePassword = (password: string): string | null => {
+    if (!password) return 'Password is required';
+    return null;
+  };
+
+  // Handle blur events to show field errors
+  const handleBlur = (field: 'email' | 'password') => {
+    setTouched((prevTouched) => ({ ...prevTouched, [field]: true }));
+    if (field === 'email') {
+      setFieldErrors((prevFieldErrors) => ({
+        ...prevFieldErrors,
+        email: validateEmail(formData.email),
+      }));
+    } else if (field === 'password') {
+      setFieldErrors((prevFieldErrors) => ({
+        ...prevFieldErrors,
+        password: validatePassword(formData.password),
+      }));
+    }
+  };
+
+  // Validate all fields before submit
+  const validateFormOnSubmit = (): boolean => {
+    const emailError = validateEmail(formData.email);
+    const passwordError = validatePassword(formData.password);
+    setFieldErrors({ email: emailError, password: passwordError });
+    setTouched({ email: true, password: true });
+    return !emailError && !passwordError;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setStatusMessage(null);
+
+    if (!validateFormOnSubmit()) {
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -127,10 +185,28 @@ export default function LoginForm() {
               required
               disabled={isSubmitting}
               value={formData.email}
-              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-              className="mt-2 block w-full rounded-lg border border-border bg-background px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              onChange={(e) => {
+                const nextEmail = e.target.value;
+                setFormData({ ...formData, email: nextEmail });
+                if (touched.email) {
+                  setFieldErrors({ ...fieldErrors, email: validateEmail(nextEmail) });
+                }
+              }}
+              onBlur={() => handleBlur('email')}
+              aria-invalid={touched.email && fieldErrors.email ? 'true' : 'false'}
+              aria-describedby={fieldErrors.email ? 'email-error' : undefined}
+              className={`mt-2 block w-full rounded-lg border px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 ${
+                touched.email && fieldErrors.email
+                  ? 'border-destructive bg-background focus:border-destructive focus:ring-destructive'
+                  : 'border-border bg-background focus:border-primary focus:ring-primary'
+              }`}
               placeholder="you@example.com"
             />
+            {touched.email && fieldErrors.email && (
+              <p id="email-error" className="mt-1 text-sm text-destructive">
+                {fieldErrors.email}
+              </p>
+            )}
           </div>
 
           <div>
@@ -145,16 +221,34 @@ export default function LoginForm() {
               required
               disabled={isSubmitting}
               value={formData.password}
-              onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-              className="mt-2 block w-full rounded-lg border border-border bg-background px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              onChange={(e) => {
+                const nextPassword = e.target.value;
+                setFormData({ ...formData, password: nextPassword });
+                if (touched.password) {
+                  setFieldErrors({ ...fieldErrors, password: validatePassword(nextPassword) });
+                }
+              }}
+              onBlur={() => handleBlur('password')}
+              aria-invalid={touched.password && fieldErrors.password ? 'true' : 'false'}
+              aria-describedby={fieldErrors.password ? 'password-error' : undefined}
+              className={`mt-2 block w-full rounded-lg border px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 ${
+                touched.password && fieldErrors.password
+                  ? 'border-destructive bg-background focus:border-destructive focus:ring-destructive'
+                  : 'border-border bg-background focus:border-primary focus:ring-primary'
+              }`}
               placeholder="••••••••"
             />
+            {touched.password && fieldErrors.password && (
+              <p id="password-error" className="mt-1 text-sm text-destructive">
+                {fieldErrors.password}
+              </p>
+            )}
           </div>
 
           <button
             type="submit"
-            disabled={isSubmitting}
-            className="w-full rounded-lg bg-primary px-4 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            disabled={isSubmitting || Object.values(fieldErrors).some((e) => e !== null)}
+            className="w-full rounded-lg bg-primary px-4 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
           >
             {isSubmitting ? 'Logging in...' : 'Log in'}
           </button>
