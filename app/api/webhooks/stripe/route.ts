@@ -9,21 +9,29 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
 // The endpoint secret for webhook signature verification
 const endpointSecret = process.env.STRIPE_WEBHOOK_SECRET!;
 
-// Helper: Update user subscription status in your database
-import { createClient } from '@/lib/supabase/server';
+// The webhook runs as a server-to-server Stripe request with no user session.
+// Using the service-role client so it can bypass RLS and update subscription rows
+// that are otherwise restricted to admin writes via the authenticated RLS policies.
+import { createServiceClient } from '@/lib/supabase/service';
 import { SubscriptionStatus } from '@/types';
+
+interface UpdateSubscriptionInput {
+  customerId: string;
+  status: string;
+  subscriptionId: string;
+  currentPeriodEnd?: number | null;
+  studentId?: string;
+  plan?: 'free' | 'premium';
+}
 
 async function updateUserSubscriptionStatus({
   customerId,
   status,
   subscriptionId,
   currentPeriodEnd,
-}: {
-  customerId: string;
-  status: string;
-  subscriptionId: string;
-  currentPeriodEnd?: number | null;
-}) {
+  studentId,
+  plan,
+}: UpdateSubscriptionInput) {
   // Map Stripe status to your SubscriptionStatus type
   let mappedStatus: SubscriptionStatus = 'active';
   switch (status) {
@@ -40,35 +48,91 @@ async function updateUserSubscriptionStatus({
       mappedStatus = 'active';
   }
 
-  const supabase = await createClient();
-  // Find the student by provider_customer_id
-  const { data: studentSub, error: findError } = await supabase
-    .from('subscriptions')
-    .select('id, student_id')
-    .eq('provider_customer_id', customerId)
-    .maybeSingle();
+  const supabase = createServiceClient();
+  let targetSubscriptionId: string | null = null;
+  let resolvedStudentId = studentId ?? null;
 
-  if (findError) {
-    console.error('Error finding subscription row:', findError);
+  if (resolvedStudentId) {
+    const { data: byStudent, error } = await supabase
+      .from('subscriptions')
+      .select('id, student_id')
+      .eq('student_id', resolvedStudentId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (error) {
+      console.error('Error finding subscription by student_id:', error);
+      return;
+    }
+
+    targetSubscriptionId = byStudent?.id ?? null;
+  }
+
+  if (!targetSubscriptionId) {
+    const { data: byCustomer, error } = await supabase
+      .from('subscriptions')
+      .select('id, student_id')
+      .eq('provider_customer_id', customerId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (error) {
+      console.error('Error finding subscription by customer_id:', error);
+      return;
+    }
+
+    targetSubscriptionId = byCustomer?.id ?? null;
+    resolvedStudentId = resolvedStudentId ?? byCustomer?.student_id ?? null;
+  }
+
+  if (!targetSubscriptionId && !resolvedStudentId) {
+    console.warn('Unable to map Stripe event to a student subscription record', {
+      customerId,
+      subscriptionId,
+    });
     return;
   }
 
-  // If not found, you may want to create a new row (for new checkouts)
-  if (!studentSub) {
-    // You may want to look up the student_id by customerId from the profiles table if needed
-    // For now, skip creation if not found
-    return;
+  const updatePayload: {
+    status: SubscriptionStatus;
+    plan?: 'free' | 'premium';
+    provider_subscription_id: string;
+    provider_customer_id: string;
+    current_period_end: string | null;
+    updated_at: string;
+  } = {
+    status: mappedStatus,
+    provider_subscription_id: subscriptionId,
+    provider_customer_id: customerId,
+    current_period_end: currentPeriodEnd ? new Date(currentPeriodEnd * 1000).toISOString() : null,
+    updated_at: new Date().toISOString(),
+  };
+
+  if (plan) {
+    updatePayload.plan = plan;
   }
 
-  const { error: updateError } = await supabase
-    .from('subscriptions')
-    .update({
+  let updateError: { message?: string } | null = null;
+
+  if (targetSubscriptionId) {
+    const { error } = await supabase
+      .from('subscriptions')
+      .update(updatePayload)
+      .eq('id', targetSubscriptionId);
+    updateError = error;
+  } else if (resolvedStudentId) {
+    const { error } = await supabase.from('subscriptions').insert({
+      student_id: resolvedStudentId,
+      plan: plan ?? 'premium',
       status: mappedStatus,
+      provider_customer_id: customerId,
       provider_subscription_id: subscriptionId,
       current_period_end: currentPeriodEnd ? new Date(currentPeriodEnd * 1000).toISOString() : null,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', studentSub.id);
+    });
+    updateError = error;
+  }
 
   if (updateError) {
     console.error('Error updating subscription status:', updateError);
@@ -98,24 +162,30 @@ export async function POST(req: NextRequest) {
     case 'checkout.session.completed': {
       const session = event.data.object as Stripe.Checkout.Session;
       if (session.customer && session.subscription) {
+        const metadata = session.metadata ?? {};
+        const studentId = metadata.student_id;
+        const plan = metadata.plan === 'premium' ? 'premium' : undefined;
         await updateUserSubscriptionStatus({
           customerId: session.customer as string,
           status: 'active',
           subscriptionId: session.subscription as string,
+          studentId,
+          plan,
         });
       }
       break;
     }
     case 'customer.subscription.updated': {
-      // Use the raw event data to access current_period_end
-      const subscriptionRaw = event.data.object as any;
+      const subscription = event.data.object as Stripe.Subscription & {
+        current_period_end?: number | null;
+      };
       await updateUserSubscriptionStatus({
-        customerId: subscriptionRaw.customer as string,
-        status: subscriptionRaw.status,
-        subscriptionId: subscriptionRaw.id,
+        customerId: subscription.customer as string,
+        status: subscription.status,
+        subscriptionId: subscription.id,
         currentPeriodEnd:
-          typeof subscriptionRaw.current_period_end === 'number'
-            ? subscriptionRaw.current_period_end
+          typeof subscription.current_period_end === 'number'
+            ? subscription.current_period_end
             : undefined,
       });
       break;

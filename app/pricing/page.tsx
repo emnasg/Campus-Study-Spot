@@ -56,30 +56,81 @@ const tiers = [
 export default function PricingPage() {
   const [freeLoading, setFreeLoading] = useState(false);
   const [upgradeLoading, setUpgradeLoading] = useState(false);
-  const [userPlan, setUserPlan] = useState<string | null>(null);
-  const { user, loading: authLoading } = useAuth();
+  const [showPremiumWelcomeModal, setShowPremiumWelcomeModal] = useState(false);
+  const { user, subscriptionPlan, refreshSubscription, markPremiumActivated } = useAuth();
   const searchParams = useSearchParams();
   const subscriptionReason = searchParams.get('reason');
+  const checkoutStatus = searchParams.get('checkout');
   const showSubscriptionBanner =
     subscriptionReason === 'subscription-required' ||
     subscriptionReason === 'subscription_required';
+  const showCheckoutSuccess = checkoutStatus === 'success';
+  const isPremium = subscriptionPlan === 'premium';
+  const isFree = subscriptionPlan === 'free';
+  const premiumWelcomeKey = user ? `campus-study-spots-premium-welcome:${user.id}` : null;
+
+  const clearCheckoutSuccessParam = (): void => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('checkout')) {
+      url.searchParams.delete('checkout');
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+  };
 
   useEffect(() => {
     if (!user) {
       return;
     }
 
-    fetch('/api/subscriptions')
-      .then((r) => r.json())
-      .then((data) => {
-        if (data?.data?.plan) {
-          setUserPlan(data.data.plan);
+    if (showCheckoutSuccess) {
+      // Activate protection window BEFORE starting any async refresh so the fetch
+      // cannot race and overwrite the optimistic premium state.
+      if (typeof markPremiumActivated === 'function') {
+        markPremiumActivated();
+      }
+    } else if (typeof refreshSubscription === 'function') {
+      void refreshSubscription();
+    }
+
+    if (showCheckoutSuccess) {
+      let hasSeenWelcome = false;
+      if (premiumWelcomeKey) {
+        try {
+          hasSeenWelcome = window.localStorage.getItem(premiumWelcomeKey) === '1';
+        } catch {
+          hasSeenWelcome = false;
         }
-      })
-      .catch(() => {
-        // User not logged in or no subscription
-      });
-  }, [user]);
+      }
+
+      if (!hasSeenWelcome) {
+        setShowPremiumWelcomeModal(true);
+        if (premiumWelcomeKey) {
+          try {
+            window.localStorage.setItem(premiumWelcomeKey, '1');
+          } catch {
+            // Ignore localStorage write failures.
+          }
+        }
+      } else {
+        clearCheckoutSuccessParam();
+      }
+
+      const retry1 = window.setTimeout(() => {
+        if (typeof refreshSubscription === 'function') {
+          void refreshSubscription();
+        }
+      }, 1500);
+      const retry2 = window.setTimeout(() => {
+        if (typeof refreshSubscription === 'function') {
+          void refreshSubscription();
+        }
+      }, 3500);
+      return () => {
+        window.clearTimeout(retry1);
+        window.clearTimeout(retry2);
+      };
+    }
+  }, [user, showCheckoutSuccess, refreshSubscription, markPremiumActivated, premiumWelcomeKey]);
 
   async function handleUpgrade() {
     if (!user?.email) {
@@ -129,6 +180,42 @@ export default function PricingPage() {
         {showSubscriptionBanner && (
           <div className="mb-10 rounded-lg border border-yellow-300 bg-yellow-50 px-6 py-4 text-center text-sm font-medium text-yellow-800 dark:border-yellow-600 dark:bg-yellow-950 dark:text-yellow-300">
             Only subscribed users can book study spots. Choose a plan below to continue.
+          </div>
+        )}
+
+        {showCheckoutSuccess && (
+          <div className="mb-6 rounded-lg border border-emerald-300 bg-emerald-50 px-6 py-4 text-sm font-medium text-emerald-800">
+            Payment received. Updating your Premium access now.
+          </div>
+        )}
+
+        {showPremiumWelcomeModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+            <div
+              className="w-full max-w-md rounded-xl border border-border bg-background p-6 shadow-xl"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Premium welcome"
+            >
+              <h2 className="text-2xl font-bold tracking-tight text-foreground">
+                Welcome to Campus Study Spots Premium!
+              </h2>
+              <p className="mt-3 text-sm text-muted-foreground">
+                Your upgrade was successful. You now have access to Premium study spaces.
+              </p>
+              <div className="mt-6 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPremiumWelcomeModal(false);
+                    clearCheckoutSuccessParam();
+                  }}
+                  className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                >
+                  Continue
+                </button>
+              </div>
+            </div>
           </div>
         )}
 
@@ -193,32 +280,39 @@ export default function PricingPage() {
               {tier.name === 'Free' ? (
                 <button
                   type="button"
-                  onClick={freeLoading || userPlan === 'free' ? undefined : handleFree}
-                  disabled={userPlan === 'free'}
+                  onClick={freeLoading || isFree || isPremium ? undefined : handleFree}
+                  disabled={isFree || isPremium}
                   className={`mt-8 block w-full rounded-lg px-4 py-3 text-center text-sm font-medium transition-colors ${
-                    userPlan === 'free'
+                    isFree || isPremium
                       ? 'bg-muted text-muted-foreground cursor-not-allowed opacity-60'
                       : 'bg-primary text-primary-foreground hover:bg-primary/90 ' +
                         (freeLoading ? 'opacity-50 pointer-events-none' : '')
                   }`}
-                  aria-disabled={freeLoading || userPlan === 'free'}
-                  tabIndex={freeLoading || userPlan === 'free' ? -1 : 0}
+                  aria-disabled={freeLoading || isFree || isPremium}
+                  tabIndex={freeLoading || isFree || isPremium ? -1 : 0}
                 >
                   {freeLoading
                     ? 'Processing...'
-                    : userPlan === 'free'
-                      ? 'Enjoy your free subscription!'
-                      : tier.cta}
+                    : isPremium
+                      ? 'You are currently on Premium'
+                      : isFree
+                        ? 'Enjoy your free subscription!'
+                        : tier.cta}
                 </button>
               ) : (
                 <button
                   type="button"
-                  onClick={upgradeLoading ? undefined : handleUpgrade}
-                  className={`mt-8 block w-full rounded-lg px-4 py-3 text-center text-sm font-medium transition-colors bg-primary text-primary-foreground hover:bg-primary/90 ${upgradeLoading ? 'opacity-50 pointer-events-none' : ''}`}
-                  aria-disabled={upgradeLoading}
-                  tabIndex={upgradeLoading ? -1 : 0}
+                  onClick={upgradeLoading || isPremium ? undefined : handleUpgrade}
+                  disabled={isPremium}
+                  className={`mt-8 block w-full rounded-lg px-4 py-3 text-center text-sm font-medium transition-colors ${
+                    isPremium
+                      ? 'bg-muted text-muted-foreground cursor-not-allowed opacity-60'
+                      : 'bg-primary text-primary-foreground hover:bg-primary/90'
+                  } ${upgradeLoading ? 'opacity-50 pointer-events-none' : ''}`}
+                  aria-disabled={upgradeLoading || isPremium}
+                  tabIndex={upgradeLoading || isPremium ? -1 : 0}
                 >
-                  {upgradeLoading ? 'Redirecting...' : tier.cta}
+                  {upgradeLoading ? 'Redirecting...' : isPremium ? 'Premium is active' : tier.cta}
                 </button>
               )}
             </div>

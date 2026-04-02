@@ -5,12 +5,21 @@
       "type": "promptString",
       "description": "API key for authentication",
       "password": true
+    },
+    {
+      "id": "SUPABASE_ACCESS_TOKEN",
+      "type": "promptString",
+      "description": "Supabase personal access token",
+      "password": true
     }
   ],
   "servers": {
     "supabase": {
       "type": "http",
-      "url": "https://mcp.supabase.com/mcp?project_ref=hylvyunhecvutrdlkohi"
+      "url": "https://mcp.supabase.com/mcp?project_ref=hylvyunhecvutrdlkohi",
+      "headers": {
+        "Authorization": "Bearer ${input:SUPABASE_ACCESS_TOKEN}"
+      }
     },
     "io.github.upstash/context7": {
       "type": "stdio",

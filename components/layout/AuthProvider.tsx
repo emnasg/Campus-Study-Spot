@@ -3,7 +3,9 @@ import {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
+  useCallback,
   type ReactNode,
   startTransition,
 } from 'react';
@@ -15,6 +17,9 @@ interface AuthContextType {
   user: User | null;
   loading: boolean;
   hasSubscription: boolean;
+  subscriptionPlan: 'free' | 'premium' | null;
+  refreshSubscription: () => Promise<void>;
+  markPremiumActivated: () => void;
   signOut: () => Promise<void>;
 }
 
@@ -30,8 +35,53 @@ export function AuthProvider({ children }: { children: ReactNode }): React.React
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [hasSubscription, setHasSubscription] = useState(false);
+  const [subscriptionPlan, setSubscriptionPlan] = useState<'free' | 'premium' | null>(null);
+  // Tracks until when an optimistic premium activation should be protected from being
+  // overwritten by a refreshSubscription that returns 'free' (webhook may not have fired yet).
+  const optimisticPremiumUntilRef = useRef<number | null>(null);
   const supabase = createClient();
   const router = useRouter();
+
+  const refreshSubscription = useCallback(async (): Promise<void> => {
+    try {
+      const response = await fetch('/api/subscriptions', { cache: 'no-store' });
+      const data = await response.json();
+      const plan = data?.data?.plan;
+      const resolvedPlan: 'free' | 'premium' | null =
+        plan === 'free' || plan === 'premium' ? plan : null;
+
+      // If within the optimistic protection window and DB hasn't confirmed premium yet,
+      // keep the optimistic premium state rather than reverting to free.
+      if (
+        resolvedPlan !== 'premium' &&
+        optimisticPremiumUntilRef.current !== null &&
+        Date.now() < optimisticPremiumUntilRef.current
+      ) {
+        setHasSubscription(true);
+        setSubscriptionPlan('premium');
+        return;
+      }
+
+      // Clear protection window once DB confirms premium (webhook fired).
+      if (resolvedPlan === 'premium') {
+        optimisticPremiumUntilRef.current = null;
+      }
+
+      setHasSubscription(Boolean(data?.data));
+      setSubscriptionPlan(resolvedPlan);
+    } catch {
+      setHasSubscription(false);
+      setSubscriptionPlan(null);
+    }
+  }, []);
+
+  const markPremiumActivated = useCallback((): void => {
+    // Set optimistic premium state and protect it from being overwritten for 10 seconds,
+    // giving the Stripe webhook time to update the database.
+    optimisticPremiumUntilRef.current = Date.now() + 10_000;
+    setHasSubscription(true);
+    setSubscriptionPlan('premium');
+  }, []);
 
   useEffect(() => {
     // Get initial session
@@ -40,10 +90,10 @@ export function AuthProvider({ children }: { children: ReactNode }): React.React
       setLoading(false);
 
       if (user) {
-        fetch('/api/subscriptions')
-          .then((response) => response.json())
-          .then((data) => setHasSubscription(Boolean(data?.data)))
-          .catch(() => setHasSubscription(false));
+        void refreshSubscription();
+      } else {
+        setHasSubscription(false);
+        setSubscriptionPlan(null);
       }
     });
     // Listen for auth state changes
@@ -51,22 +101,22 @@ export function AuthProvider({ children }: { children: ReactNode }): React.React
       setUser(session?.user ?? null);
 
       if (session?.user) {
-        fetch('/api/subscriptions')
-          .then((response) => response.json())
-          .then((data) => setHasSubscription(Boolean(data?.data)))
-          .catch(() => setHasSubscription(false));
+        void refreshSubscription();
       } else {
         setHasSubscription(false);
+        setSubscriptionPlan(null);
       }
     });
     return () => {
       listener?.subscription.unsubscribe();
     };
-  }, [supabase]);
+  }, [supabase, refreshSubscription]);
 
   const signOut = async (): Promise<void> => {
     await supabase.auth.signOut();
     setUser(null);
+    setHasSubscription(false);
+    setSubscriptionPlan(null);
 
     startTransition(() => {
       router.replace('/login');
@@ -75,7 +125,17 @@ export function AuthProvider({ children }: { children: ReactNode }): React.React
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, hasSubscription, signOut }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        hasSubscription,
+        subscriptionPlan,
+        refreshSubscription,
+        markPremiumActivated,
+        signOut,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

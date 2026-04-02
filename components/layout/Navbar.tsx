@@ -16,7 +16,7 @@
 
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { isAdminUser } from '@/lib/auth/roles';
@@ -33,12 +33,11 @@ const marketingNavItems = [
 
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [currentPlan, setCurrentPlan] = useState<string | null>(null);
   const router = useRouter();
-  const { user, loading, hasSubscription, signOut } = useAuth();
+  const { user, loading, hasSubscription, subscriptionPlan, signOut } = useAuth();
   const isAdmin = user ? isAdminUser(user) : false;
   const isStudent = user ? !isAdmin : false;
-  const showUpgradeCta = isStudent && currentPlan === 'free';
+  const showUpgradeCta = isStudent && subscriptionPlan === 'free';
   const desktopLinks = loading
     ? []
     : isAdmin
@@ -57,17 +56,6 @@ export default function Navbar() {
       router.push('/pricing?reason=subscription-required');
     }
   };
-
-  useEffect(() => {
-    if (!user) {
-      return;
-    }
-
-    fetch('/api/subscriptions')
-      .then((res) => res.json())
-      .then((data) => setCurrentPlan(data?.data?.plan ?? null))
-      .catch(() => setCurrentPlan(null));
-  }, [user]);
 
   const handleSignOut = async (): Promise<void> => {
     await signOut();
@@ -123,7 +111,7 @@ export default function Navbar() {
           </Link>
 
           {/* --- Desktop Navigation --- */}
-          <div className="hidden items-center gap-8 md:flex">
+          <div className="hidden items-center gap-5 lg:flex">
             {desktopLinks.map((link) => (
               <Link
                 key={link.href}
@@ -137,17 +125,17 @@ export default function Navbar() {
           </div>
 
           {/* --- Desktop Auth Buttons --- */}
-          <div className="hidden items-center gap-4 md:flex">
+          <div className="hidden items-center gap-2 md:flex lg:gap-3">
             {loading ? null : user ? (
               <>
-                <span className="text-sm font-medium text-muted-foreground">
+                <span className="hidden max-w-44 truncate text-sm font-medium text-muted-foreground xl:inline">
                   Welcome{user.email ? `, ${user.email}` : ''}!
                 </span>
                 {showUpgradeCta && (
                   <button
                     type="button"
                     onClick={() => router.push('/pricing')}
-                    className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+                    className="rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                   >
                     Upgrade to Premium
                   </button>
@@ -156,7 +144,7 @@ export default function Navbar() {
                   onClick={() => {
                     void handleSignOut();
                   }}
-                  className="rounded-lg bg-muted px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted/80"
+                  className="rounded-lg bg-muted px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                 >
                   Log out
                 </button>
