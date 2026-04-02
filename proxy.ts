@@ -36,7 +36,10 @@
 // }
 // =============================================================================
 
+import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { isAdminUser } from '@/lib/auth/roles';
+import { getSupabasePublicConfig } from '@/lib/supabase/config';
 
 // =============================================================================
 // PROXY FOR ROUTE PROTECTION (migrated from middleware.ts)
@@ -50,50 +53,83 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 const protectedRoutes = ['/dashboard', '/profile', '/admin/dashboard'];
 
-const hasSupabaseSessionCookie = (request: NextRequest): boolean => {
-  const legacyToken = request.cookies.get('sb-access-token')?.value;
-  if (legacyToken) {
-    return true;
-  }
+// SECTION: Safe redirect behavior with session cookie preservation.
+// This helper ensures any Supabase-refreshed auth cookies are copied onto
+// redirect responses so session state stays consistent after navigation.
+function createRedirectResponse(url: URL, response: NextResponse) {
+  // Create a redirect response that preserves any auth cookie updates made
+  // during this proxy run (for example, refreshed Supabase session cookies).
+  const redirectResponse = NextResponse.redirect(url);
 
-  const authTokenPattern = /^sb-.*-auth-token(?:\.\d+)?$/;
-  return request.cookies
-    .getAll()
-    .some((cookie) => authTokenPattern.test(cookie.name) && cookie.value.length > 0);
-};
+  response.cookies.getAll().forEach(({ name, value, ...options }) => {
+    redirectResponse.cookies.set(name, value, options);
+  });
+
+  return redirectResponse;
+}
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // Read public Supabase project settings used by the SSR client.
+  const { supabaseUrl, supabaseAnonKey } = getSupabasePublicConfig();
+
+  // Create a mutable response so Supabase can write updated cookies.
+  let response = NextResponse.next({
+    request: {
+      headers: request.headers,
+    },
+  });
+
+  // Build a Supabase server client that reads cookies from the incoming
+  // request and writes refreshed cookies back onto the outgoing response.
+  const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet) {
+        cookiesToSet.forEach(({ name, value, options }) => {
+          request.cookies.set(name, value);
+          response.cookies.set(name, value, options);
+        });
+      },
+    },
+  });
 
   // Only run for protected routes
   if (!protectedRoutes.some((route) => pathname.startsWith(route))) {
     return NextResponse.next();
   }
 
-  // Detect Supabase session cookies. Support legacy sb-access-token and
-  // current sb-<project-ref>-auth-token cookie names.
-  if (!hasSupabaseSessionCookie(request)) {
-    // Not authenticated
+  // Resolve the authenticated user from the Supabase session cookie.
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  // SECTION: Authentication gate for /dashboard, /profile, and /admin/dashboard.
+  // Unauthenticated users are redirected to /login and the target path is
+  // preserved so they can be returned after successful sign-in.
+  // If no user is found, redirect to login and preserve the destination path
+  // so the app can return the user after successful authentication.
+  if (!user) {
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('redirect', pathname);
-    loginUrl.searchParams.set('reason', 'auth_required');
-    return NextResponse.redirect(loginUrl);
+    return createRedirectResponse(loginUrl, response);
   }
 
-  // For /admin/dashboard, check for admin role
+  // SECTION: Role-based gate for /admin/dashboard.
+  // Authenticated users must also have the admin role to access admin routes.
+  // Admin-only guard: authenticated users without the admin role cannot
+  // access /admin/dashboard and are redirected to the regular dashboard.
   if (pathname.startsWith('/admin/dashboard')) {
-    // NOTE: This is a placeholder. You must implement a secure server-side check
-    // for the user's role in your API/server components as well.
-    // Here, we only check a cookie for demonstration; do not rely on this alone.
-    const role = request.cookies.get('sb-role')?.value;
-    if (role !== 'admin') {
-      const dashboardUrl = new URL('/dashboard', request.url);
-      dashboardUrl.searchParams.set('reason', 'admin_required');
-      return NextResponse.redirect(dashboardUrl);
+    if (!isAdminUser(user)) {
+      return createRedirectResponse(new URL('/dashboard', request.url), response);
     }
   }
 
-  return NextResponse.next();
+  // Auth and role checks passed; continue to the requested route.
+  return response;
 }
 
 export const config = {
