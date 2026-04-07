@@ -282,6 +282,59 @@ interface ApiError {
 
 Students start on the Free plan by default. No subscription row means free-plan access only (standard spots).
 
+### AI
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| `POST` | `/api/ai/recommendations` | **Premium Student** | Returns ranked study spot recommendations with deterministic mock busyness windows and amenity-fit scoring. |
+
+**POST `/api/ai/recommendations` request body:**
+
+```typescript
+{
+  taskType: string;                                // required
+  bookingType: "solo" | "group";                // required
+  durationMinutes: number;                         // integer 30-360
+  noisePreference: "quiet" | "moderate" | "collaborative";
+  preferredStartTime?: string;                     // ISO 8601 datetime
+  requiredAmenities?: string[];                    // default []
+  avoidRestrictions?: string[];                    // default []
+  maxResults?: number;                             // integer 1-5, default 3
+}
+```
+
+**Amenity matching:** The endpoint normalizes amenity and restriction tokens by converting hyphens, underscores, and multiple spaces to single spaces and lowercasing. For example, `"power-outlets"`, `"power_outlets"`, and `"power outlets"` are all treated equivalently.
+
+**Response highlights:**
+- `aiProvider`: `openrouter` when model enhancement succeeds, otherwise `mock`
+- `assumptions.forecastModel`: `deterministic-mock-v1`
+- Each recommendation includes:
+  - `predictedBusyScore` (0-100)
+  - `likelyToBeBookedProbability` (0-1)
+  - `bestWindows[]` time-window suggestions
+  - `matchedAmenities[]` and `missingAmenities[]`
+  - `reason` and `fitSummary`
+
+**Deterministic mock forecast constants (QA reference):**
+- Source of truth: `lib/ai/mock-forecast.ts`
+- Default anchor datetime when `preferredStartTime` is omitted: `2026-01-06T12:00:00.000Z`
+- Base busy scores by hour bucket:
+  - 10:00-13:59 => 84
+  - 08:00-09:59 => 72
+  - 14:00-16:59 => 66
+  - 17:00-19:59 => 56
+  - all other hours => 40
+- Day weights:
+  - Sunday => -20
+  - Monday => +4
+  - Friday => +8
+  - Saturday => -20
+  - Tuesday/Wednesday/Thursday => 0
+- Spot adjustments:
+  - Premium spot => +6 busy score
+  - Capacity adjustment => `-min(18, floor(capacity * 1.5))`
+  - Group booking penalty/bonus => `<4 capacity => +12`, `>=4 capacity => -4`
+
 ### Tickets
 
 | Method | Path | Auth | Description |

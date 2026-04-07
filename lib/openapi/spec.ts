@@ -2,6 +2,7 @@ export const implementedApiPaths = [
   '/api/health',
   '/api/example',
   '/api/spots/{id}',
+  '/api/ai/recommendations',
   '/api/tickets/bundles',
   '/api/tickets/balances',
   '/api/tickets/purchases',
@@ -36,6 +37,11 @@ export const openApiSpec = {
       name: 'Spots',
       description:
         'Study spot discovery and detail endpoints for students to browse and view booking-relevant information.',
+    },
+    {
+      name: 'AI',
+      description:
+        'Premium-only AI recommendation endpoints for suggesting best-fit study spots with deterministic busyness forecasts.',
     },
     {
       name: 'Tickets',
@@ -362,6 +368,194 @@ export const openApiSpec = {
           newEndTime: {
             type: 'string',
             format: 'date-time',
+          },
+        },
+      },
+      AiRecommendationRequest: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['taskType', 'bookingType', 'durationMinutes', 'noisePreference'],
+        properties: {
+          taskType: {
+            type: 'string',
+          },
+          bookingType: {
+            type: 'string',
+            enum: ['solo', 'group'],
+          },
+          durationMinutes: {
+            type: 'integer',
+            minimum: 30,
+            maximum: 360,
+          },
+          noisePreference: {
+            type: 'string',
+            enum: ['quiet', 'moderate', 'collaborative'],
+          },
+          preferredStartTime: {
+            type: 'string',
+            format: 'date-time',
+          },
+          requiredAmenities: {
+            type: 'array',
+            items: {
+              type: 'string',
+            },
+          },
+          avoidRestrictions: {
+            type: 'array',
+            items: {
+              type: 'string',
+            },
+          },
+          maxResults: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 5,
+          },
+        },
+      },
+      AiRecommendationWindow: {
+        type: 'object',
+        additionalProperties: false,
+        required: [
+          'start',
+          'end',
+          'predictedBusyScore',
+          'likelyToBeBookedProbability',
+          'confidence',
+          'reason',
+        ],
+        properties: {
+          start: { type: 'string' },
+          end: { type: 'string' },
+          predictedBusyScore: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 100,
+          },
+          likelyToBeBookedProbability: {
+            type: 'number',
+            minimum: 0,
+            maximum: 1,
+          },
+          confidence: {
+            type: 'number',
+            minimum: 0,
+            maximum: 1,
+          },
+          reason: { type: 'string' },
+        },
+      },
+      AiRecommendationItem: {
+        type: 'object',
+        additionalProperties: false,
+        required: [
+          'spotId',
+          'title',
+          'location',
+          'spotType',
+          'status',
+          'capacity',
+          'score',
+          'predictedBusyScore',
+          'likelyToBeBookedProbability',
+          'bestWindows',
+          'matchedAmenities',
+          'missingAmenities',
+          'fitSummary',
+          'reason',
+        ],
+        properties: {
+          spotId: {
+            type: 'string',
+            format: 'uuid',
+          },
+          title: { type: 'string' },
+          location: { type: 'string' },
+          spotType: {
+            type: 'string',
+            enum: ['standard', 'premium'],
+          },
+          status: {
+            type: 'string',
+            enum: ['available', 'pending_approval', 'reserved', 'in_use', 'maintenance'],
+          },
+          capacity: { type: 'integer', minimum: 1 },
+          score: { type: 'integer', minimum: 0, maximum: 100 },
+          predictedBusyScore: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 100,
+          },
+          likelyToBeBookedProbability: {
+            type: 'number',
+            minimum: 0,
+            maximum: 1,
+          },
+          bestWindows: {
+            type: 'array',
+            items: {
+              $ref: '#/components/schemas/AiRecommendationWindow',
+            },
+          },
+          matchedAmenities: {
+            type: 'array',
+            items: { type: 'string' },
+          },
+          missingAmenities: {
+            type: 'array',
+            items: { type: 'string' },
+          },
+          fitSummary: { type: 'string' },
+          reason: { type: 'string' },
+        },
+      },
+      AiRecommendationResponse: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['data', 'message'],
+        properties: {
+          data: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['generatedAt', 'aiProvider', 'model', 'assumptions', 'recommendations'],
+            properties: {
+              generatedAt: {
+                type: 'string',
+                format: 'date-time',
+              },
+              aiProvider: {
+                type: 'string',
+                enum: ['openrouter', 'mock'],
+              },
+              model: {
+                type: ['string', 'null'],
+              },
+              assumptions: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['forecastModel', 'note'],
+                properties: {
+                  forecastModel: {
+                    type: 'string',
+                    enum: ['deterministic-mock-v1'],
+                  },
+                  note: {
+                    type: 'string',
+                  },
+                },
+              },
+              recommendations: {
+                type: 'array',
+                items: {
+                  $ref: '#/components/schemas/AiRecommendationItem',
+                },
+              },
+            },
+          },
+          message: {
+            type: 'string',
           },
         },
       },
@@ -767,6 +961,149 @@ export const openApiSpec = {
                 example: {
                   error: 'Internal Server Error',
                   message: 'Failed to retrieve spot',
+                  statusCode: 500,
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    '/api/ai/recommendations': {
+      post: {
+        tags: ['AI'],
+        summary: 'Generate premium AI spot recommendations',
+        description:
+          'Returns ranked spot recommendations for premium students with deterministic mock busyness windows and amenity-fit scoring.',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                $ref: '#/components/schemas/AiRecommendationRequest',
+              },
+              example: {
+                taskType: 'exam prep',
+                bookingType: 'solo',
+                durationMinutes: 90,
+                noisePreference: 'quiet',
+                requiredAmenities: ['quiet', 'power outlets'],
+                avoidRestrictions: ['loud zone'],
+                maxResults: 3,
+              },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: 'Recommendations generated successfully.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/AiRecommendationResponse',
+                },
+                example: {
+                  data: {
+                    generatedAt: '2026-04-07T12:00:00.000Z',
+                    aiProvider: 'mock',
+                    model: null,
+                    assumptions: {
+                      forecastModel: 'deterministic-mock-v1',
+                      note: 'Busyness and booking probability are deterministic mock estimates for project evaluation.',
+                    },
+                    recommendations: [
+                      {
+                        spotId: '11111111-1111-1111-1111-111111111111',
+                        title: 'Library Quiet Pod',
+                        location: 'Library Level 2',
+                        spotType: 'standard',
+                        status: 'available',
+                        capacity: 2,
+                        score: 87,
+                        predictedBusyScore: 41,
+                        likelyToBeBookedProbability: 0.41,
+                        bestWindows: [
+                          {
+                            start: '13:00',
+                            end: '14:00',
+                            predictedBusyScore: 36,
+                            likelyToBeBookedProbability: 0.36,
+                            confidence: 0.64,
+                            reason: 'Typically quieter between class blocks.',
+                          },
+                        ],
+                        matchedAmenities: ['quiet', 'power outlets'],
+                        missingAmenities: [],
+                        fitSummary:
+                          'Top amenity matches: quiet, power outlets. Likely booking probability is 41%.',
+                        reason:
+                          'Library Quiet Pod is a strong fit with score 87. Lower busyness is expected around 13:00.',
+                      },
+                    ],
+                  },
+                  message: 'AI recommendations generated successfully',
+                },
+              },
+            },
+          },
+          '400': {
+            description: 'Invalid request body or validation failure.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ValidationError',
+                },
+                example: {
+                  error: 'Bad Request',
+                  message: 'Validation failed',
+                  statusCode: 400,
+                  fieldErrors: {
+                    taskType: ['Task type is required'],
+                  },
+                },
+              },
+            },
+          },
+          '401': {
+            description: 'The caller is not authenticated.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+                example: {
+                  error: 'Unauthorized',
+                  message: 'You must be signed in to access AI recommendations',
+                  statusCode: 401,
+                },
+              },
+            },
+          },
+          '403': {
+            description: 'The authenticated student is not on premium.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+                example: {
+                  error: 'Forbidden',
+                  message: 'Premium plan is required for AI recommendations',
+                  statusCode: 403,
+                },
+              },
+            },
+          },
+          '500': {
+            description: 'Unexpected server error while generating recommendations.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+                example: {
+                  error: 'Internal Server Error',
+                  message: 'Failed to generate AI recommendations',
                   statusCode: 500,
                 },
               },
