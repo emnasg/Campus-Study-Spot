@@ -14,6 +14,7 @@ export default function LoginForm() {
   const searchParams = useSearchParams();
   const { showToast } = useToast();
   const reason = searchParams.get('reason');
+  const urlError = searchParams.get('error');
   const rawRedirectTo = searchParams.get('redirect');
   const redirectTo = getSafeInternalRedirectPath(rawRedirectTo, '/dashboard');
   const redirectLabel = getSafeInternalRedirectPath(rawRedirectTo, '');
@@ -162,6 +163,16 @@ export default function LoginForm() {
           </div>
         )}
 
+        {urlError === 'invalid_link' && (
+          <div className="mt-6 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            This link is invalid or has expired.{' '}
+            <Link href="/forgot-password" className="underline underline-offset-4">
+              Request a new one
+            </Link>
+            .
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} className="mt-8 space-y-6">
           <p aria-live="polite" className="sr-only">
             {statusMessage ?? ''}
@@ -210,9 +221,17 @@ export default function LoginForm() {
           </div>
 
           <div>
-            <label htmlFor="password" className="block text-sm font-medium text-foreground">
-              Password
-            </label>
+            <div className="flex items-center justify-between">
+              <label htmlFor="password" className="block text-sm font-medium text-foreground">
+                Password
+              </label>
+              <Link
+                href="/forgot-password"
+                className="text-sm font-medium text-primary hover:text-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+              >
+                Forgot password?
+              </Link>
+            </div>
             <input
               type="password"
               id="password"

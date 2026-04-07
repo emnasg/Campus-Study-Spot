@@ -107,13 +107,14 @@ export default function SignupForm() {
 
     try {
       const supabase = createClient();
-      const { error } = await supabase.auth.signUp({
+      const { data, error } = await supabase.auth.signUp({
         email: formData.email,
         password: formData.password,
         options: {
           data: {
             full_name: formData.name,
           },
+          emailRedirectTo: `${process.env.NEXT_PUBLIC_APP_URL}/auth/confirm?next=/pricing`,
         },
       });
 
@@ -121,6 +122,14 @@ export default function SignupForm() {
         console.error('Signup error:', error);
         setErrorMessage('Signup failed. Please try again later.');
         setStatusMessage('Signup failed. Please review your details and try again.');
+        return;
+      }
+
+      // Email confirmation required — session is null until the user verifies.
+      if (!data.session) {
+        setStatusMessage('Account created. Check your email to verify.');
+        const encodedEmail = encodeURIComponent(formData.email);
+        router.push(`/check-email?type=signup&email=${encodedEmail}`);
         return;
       }
 
