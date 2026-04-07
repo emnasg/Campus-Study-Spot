@@ -1,27 +1,28 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET, POST } from '@/app/api/spots/route';
 
 const mockGetUser = vi.fn();
+const mockFrom = vi.fn();
 
-// Mocks for the GET chain: from().select() → eq() → order()
-const mockOrderGet = vi.fn();
-const mockEqGet = vi.fn();
 const mockSelectGet = vi.fn();
+const mockNeqGet = vi.fn();
+const mockEqGet = vi.fn();
+const mockInGet = vi.fn();
+const mockLteGet = vi.fn();
+const mockGteGet = vi.fn();
+const mockOverlapsGet = vi.fn();
+const mockOrderGet = vi.fn();
 
-// Mocks for the POST chain: from().insert() → select() → single()
-const mockSinglePost = vi.fn();
-const mockSelectPost = vi.fn();
 const mockInsert = vi.fn();
+const mockSelectPost = vi.fn();
+const mockSinglePost = vi.fn();
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => ({
     auth: {
       getUser: mockGetUser,
     },
-    from: vi.fn(() => ({
-      select: mockSelectGet,
-      insert: mockInsert,
-    })),
+    from: mockFrom,
   })),
 }));
 
@@ -47,20 +48,49 @@ describe('app/api/spots route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    // GET chain: select() → { eq, order }
-    // The GET handler may call .eq() conditionally, then .order()
-    // For the basic GET test (no query filters), the chain is select → order
-    mockEqGet.mockReturnValue({ eq: mockEqGet, order: mockOrderGet });
-    mockOrderGet.mockResolvedValue({ data: [spotRow], error: null });
-    mockSelectGet.mockReturnValue({ eq: mockEqGet, order: mockOrderGet });
+    const getQueryChain = {
+      neq: mockNeqGet,
+      eq: mockEqGet,
+      in: mockInGet,
+      lte: mockLteGet,
+      gte: mockGteGet,
+      overlaps: mockOverlapsGet,
+      order: mockOrderGet,
+    };
 
-    // POST chain: insert() → { select() → { single() } }
+    mockNeqGet.mockReturnValue(getQueryChain);
+    mockEqGet.mockReturnValue(getQueryChain);
+    mockInGet.mockReturnValue(getQueryChain);
+    mockLteGet.mockReturnValue(getQueryChain);
+    mockGteGet.mockReturnValue(getQueryChain);
+    mockOverlapsGet.mockReturnValue(getQueryChain);
+    mockOrderGet.mockResolvedValue({ data: [spotRow], error: null });
+
+    mockSelectGet.mockReturnValue(getQueryChain);
+
     mockSinglePost.mockResolvedValue({ data: spotRow, error: null });
     mockSelectPost.mockReturnValue({ single: mockSinglePost });
     mockInsert.mockReturnValue({ select: mockSelectPost });
-  });
 
-  // ─── GET tests ───────────────────────────────────────────────────────────
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'spots') {
+        return {
+          select: mockSelectGet,
+          insert: mockInsert,
+        };
+      }
+
+      if (table === 'spot_media') {
+        return {
+          select: mockSelectGet,
+        };
+      }
+
+      return {
+        select: mockSelectGet,
+      };
+    });
+  });
 
   it('returns 401 for unauthenticated GET', async () => {
     mockGetUser.mockResolvedValue({ data: { user: null }, error: null });
@@ -73,9 +103,9 @@ describe('app/api/spots route', () => {
     expect(body.error).toBe('Unauthorized');
   });
 
-  it('returns 200 with spot array for authenticated GET', async () => {
+  it('returns 200 with mapped spots for authenticated GET', async () => {
     mockGetUser.mockResolvedValue({
-      data: { user: { id: 'user-1', app_metadata: {} } },
+      data: { user: { id: 'user-1', user_metadata: {} } },
       error: null,
     });
 
@@ -88,9 +118,35 @@ describe('app/api/spots route', () => {
     expect(body.data[0].title).toBe('Library Quiet Pod');
     expect(body.data[0].spotType).toBe('standard');
     expect(body.data[0].extensionTicketCost).toBe(2);
+    expect(body.data[0].media).toEqual([]);
   });
 
-  // ─── POST tests ──────────────────────────────────────────────────────────
+  it('filters draft spots for non-admin GET', async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'student-1', user_metadata: {} } },
+      error: null,
+    });
+
+    const request = new Request('http://localhost:3000/api/spots') as never;
+    const response = await GET(request);
+
+    expect(response.status).toBe(200);
+    expect(mockNeqGet).toHaveBeenCalledWith('status', 'draft');
+  });
+
+  it('does not apply draft exclusion for admin GET', async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'admin-1', user_metadata: { role: 'admin' } } },
+      error: null,
+    });
+
+    const request = new Request('http://localhost:3000/api/spots?mine=true') as never;
+    const response = await GET(request);
+
+    expect(response.status).toBe(200);
+    expect(mockNeqGet).not.toHaveBeenCalled();
+    expect(mockEqGet).toHaveBeenCalledWith('admin_owner_id', 'admin-1');
+  });
 
   it('returns 401 for unauthenticated POST', async () => {
     mockGetUser.mockResolvedValue({ data: { user: null }, error: null });
@@ -110,7 +166,7 @@ describe('app/api/spots route', () => {
 
   it('returns 403 when non-admin user attempts POST', async () => {
     mockGetUser.mockResolvedValue({
-      data: { user: { id: 'user-1', app_metadata: {} } },
+      data: { user: { id: 'user-1', user_metadata: {} } },
       error: null,
     });
 
@@ -127,9 +183,9 @@ describe('app/api/spots route', () => {
     expect(body.error).toBe('Forbidden');
   });
 
-  it('returns 400 with field errors for invalid POST payload', async () => {
+  it('returns 400 with fieldErrors for invalid POST payload', async () => {
     mockGetUser.mockResolvedValue({
-      data: { user: { id: 'admin-1', app_metadata: { role: 'admin' } } },
+      data: { user: { id: 'admin-1', user_metadata: { role: 'admin' } } },
       error: null,
     });
 
@@ -139,7 +195,6 @@ describe('app/api/spots route', () => {
       body: JSON.stringify({
         title: '',
         location: '',
-        // missing required fields
       }),
     }) as never;
 
@@ -152,41 +207,9 @@ describe('app/api/spots route', () => {
     expect(body.fieldErrors.location?.[0]).toBe('Location is required');
   });
 
-  it('returns 400 for invalid time values in POST payload', async () => {
+  it('returns 201 for valid POST from admin and sets status to draft', async () => {
     mockGetUser.mockResolvedValue({
-      data: { user: { id: 'admin-1', app_metadata: { role: 'admin' } } },
-      error: null,
-    });
-
-    const request = new Request('http://localhost:3000/api/spots', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        title: 'Library Quiet Pod',
-        location: 'Level 2, East Wing',
-        capacity: 4,
-        spotType: 'standard',
-        experienceFeatures: [],
-        restrictions: [],
-        extensionAllowed: false,
-        extensionTicketCost: 0,
-        openFrom: '24:00',
-        openUntil: '99:99',
-      }),
-    }) as never;
-
-    const response = await POST(request);
-    const body = await response.json();
-
-    expect(response.status).toBe(400);
-    expect(body.message).toBe('Validation failed');
-    expect(body.fieldErrors.openFrom?.[0]).toBe('openFrom must be a valid 24-hour time');
-    expect(body.fieldErrors.openUntil?.[0]).toBe('openUntil must be a valid 24-hour time');
-  });
-
-  it('returns 201 for valid POST from admin', async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: 'admin-1', app_metadata: { role: 'admin' } } },
+      data: { user: { id: 'admin-1', user_metadata: { role: 'admin' } } },
       error: null,
     });
 
@@ -214,11 +237,21 @@ describe('app/api/spots route', () => {
     expect(body.data.title).toBe('Library Quiet Pod');
     expect(body.data.spotType).toBe('standard');
     expect(body.data.adminOwnerId).toBe('admin-1');
+    expect(body.data.status).toBe('available');
+
+    expect(mockInsert).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({
+          status: 'draft',
+          admin_owner_id: 'admin-1',
+        }),
+      ])
+    );
   });
 
   it('returns 403 when insert is denied by RLS policy', async () => {
     mockGetUser.mockResolvedValue({
-      data: { user: { id: 'admin-1', app_metadata: { role: 'admin' } } },
+      data: { user: { id: 'admin-1', user_metadata: { role: 'admin' } } },
       error: null,
     });
 

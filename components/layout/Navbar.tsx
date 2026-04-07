@@ -19,10 +19,30 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { isAdminUser } from '@/lib/auth/roles';
 import { adminDashboardNavItems } from '@/lib/navigation/admin-dashboard';
 import { studentDashboardNavItems } from '@/lib/navigation/student-dashboard';
 import { useAuth } from './AuthProvider';
+
+type AdminViewMode = 'admin' | 'student';
+
+const ADMIN_VIEW_MODE_KEY = 'campus-admin-view-mode';
+
+const setAdminViewModeCookie = (mode: AdminViewMode): void => {
+  document.cookie = `${ADMIN_VIEW_MODE_KEY}=${mode}; path=/; max-age=2592000; samesite=lax`;
+};
+
+const clearAdminViewModeCookie = (): void => {
+  document.cookie = `${ADMIN_VIEW_MODE_KEY}=; path=/; max-age=0; samesite=lax`;
+};
 
 const marketingNavItems = [
   { label: 'Home', href: '/' },
@@ -33,34 +53,112 @@ const marketingNavItems = [
 
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [adminViewMode, setAdminViewMode] = useState<AdminViewMode>(() => {
+    if (typeof window === 'undefined') return 'admin';
+    return window.localStorage.getItem(ADMIN_VIEW_MODE_KEY) === 'student' ? 'student' : 'admin';
+  });
   const router = useRouter();
   const { user, loading, hasSubscription, subscriptionPlan, signOut } = useAuth();
   const isAdmin = user ? isAdminUser(user) : false;
   const isStudent = user ? !isAdmin : false;
+  const resolvedAdminViewMode: AdminViewMode = isAdmin ? adminViewMode : 'admin';
+  const isAdminViewingAsStudent = isAdmin && resolvedAdminViewMode === 'student';
+  const isStudentExperience = isStudent || isAdminViewingAsStudent;
   const showUpgradeCta = isStudent && subscriptionPlan === 'free';
+
   const desktopLinks = loading
     ? []
-    : isAdmin
+    : isAdmin && !isAdminViewingAsStudent
       ? adminDashboardNavItems
-      : isStudent
+      : isStudentExperience
         ? studentDashboardNavItems
         : marketingNavItems;
-  const logoHref = loading ? '/' : isAdmin ? '/admin/dashboard' : '/';
+  const logoHref = loading ? '/' : isAdmin && !isAdminViewingAsStudent ? '/admin/dashboard' : '/';
 
   const handleNavClick = (
     event: React.MouseEvent,
     link: { href: string; requiresSubscription?: boolean }
   ): void => {
-    if (link.requiresSubscription && !hasSubscription) {
+    if (link.requiresSubscription && !hasSubscription && !isAdminViewingAsStudent) {
       event.preventDefault();
       router.push('/pricing?reason=subscription-required');
     }
   };
 
   const handleSignOut = async (): Promise<void> => {
+    window.localStorage.removeItem(ADMIN_VIEW_MODE_KEY);
+    clearAdminViewModeCookie();
     await signOut();
     setMobileMenuOpen(false);
   };
+
+  const handleAdminViewToggle = (): void => {
+    if (!isAdmin) return;
+
+    if (isAdminViewingAsStudent) {
+      window.localStorage.setItem(ADMIN_VIEW_MODE_KEY, 'admin');
+      setAdminViewModeCookie('admin');
+      setAdminViewMode('admin');
+      setMobileMenuOpen(false);
+      router.push('/admin/dashboard');
+      return;
+    }
+
+    window.localStorage.setItem(ADMIN_VIEW_MODE_KEY, 'student');
+    setAdminViewModeCookie('student');
+    setAdminViewMode('student');
+    setMobileMenuOpen(false);
+    router.push('/dashboard');
+  };
+
+  const renderAccountMenu = (align: 'start' | 'end'): React.ReactElement => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label="Open account menu"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-muted text-foreground transition-colors hover:bg-muted/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.8}
+            className="h-5 w-5"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M15.75 6.75a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.5 20.25a7.5 7.5 0 1 1 15 0"
+            />
+          </svg>
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align={align} className="w-64">
+        <DropdownMenuLabel className="truncate px-2 py-1 text-xs text-muted-foreground">
+          {user?.email ?? 'Signed in'}
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link href="/profile">Profile Settings</Link>
+        </DropdownMenuItem>
+        {isAdmin && (
+          <DropdownMenuItem onSelect={handleAdminViewToggle}>
+            {isAdminViewingAsStudent ? 'Go to Admin Dashboard' : 'View as Student'}
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onSelect={() => {
+            void handleSignOut();
+          }}
+        >
+          Log out
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 
   return (
     <nav className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur">
@@ -114,7 +212,7 @@ export default function Navbar() {
           <div className="hidden items-center gap-5 lg:flex">
             {desktopLinks.map((link) => (
               <Link
-                key={link.href}
+                key={`${link.label}-${link.href}`}
                 href={link.href}
                 onClick={(event) => handleNavClick(event, link)}
                 className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
@@ -140,14 +238,7 @@ export default function Navbar() {
                     Upgrade to Premium
                   </button>
                 )}
-                <button
-                  onClick={() => {
-                    void handleSignOut();
-                  }}
-                  className="rounded-lg bg-muted px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-                >
-                  Log out
-                </button>
+                {renderAccountMenu('end')}
               </>
             ) : (
               <>
@@ -240,11 +331,30 @@ export default function Navbar() {
                       Upgrade to Premium
                     </button>
                   )}
+                  <Link
+                    href="/profile"
+                    className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    Profile Settings
+                  </Link>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      className="rounded-md px-3 py-2 text-left text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                      onClick={() => {
+                        handleAdminViewToggle();
+                      }}
+                    >
+                      {isAdminViewingAsStudent ? 'Go to Admin Dashboard' : 'View as Student'}
+                    </button>
+                  )}
                   <button
+                    type="button"
+                    className="rounded-md px-3 py-2 text-left text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
                     onClick={() => {
                       void handleSignOut();
                     }}
-                    className="mx-3 rounded-lg bg-muted px-4 py-2 text-center text-sm font-medium text-foreground transition-colors hover:bg-muted/80"
                   >
                     Log out
                   </button>

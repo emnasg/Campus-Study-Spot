@@ -18,6 +18,7 @@ const standardSpot: Spot = {
   status: 'available',
   createdAt: '2026-03-26T12:00:00.000Z',
   updatedAt: '2026-03-26T12:00:00.000Z',
+  media: [],
 };
 
 const premiumSpot: Spot = {

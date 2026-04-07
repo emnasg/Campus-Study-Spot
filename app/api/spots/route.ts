@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import type { Spot } from '@/types';
+import type { ApiError, ApiResponse, Spot } from '@/types';
 import { createClient } from '@/lib/supabase/server';
+import { toSpot, type SpotRow } from './_spot';
 
 const createSpotSchema = z
   .object({
-    title: z.string().min(1),
-    location: z.string().min(1),
+    title: z.string().min(1, 'Title is required'),
+    location: z.string().min(1, 'Location is required'),
     capacity: z.coerce.number().int().positive(),
     spotType: z.enum(['standard', 'premium']),
     experienceFeatures: z.array(z.string()).default([]),
@@ -69,28 +70,54 @@ export async function GET(request: NextRequest) {
     } = await supabase.auth.getUser();
 
     if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      const errorResponse: ApiError = {
+        error: 'Unauthorized',
+        message: 'You must be signed in to view spots',
+        statusCode: 401,
+      };
+      return NextResponse.json(errorResponse, { status: 401 });
     }
 
     // Extract query filters
     const { searchParams } = new URL(request.url);
     const spotType = searchParams.get('spotType');
-    const status = searchParams.get('status');
+    const statusParams = searchParams.getAll('status');
     const timeParam = searchParams.get('time');
     const restrictionParams = searchParams.getAll('restriction');
+    const mine = searchParams.get('mine') === 'true';
 
     // Normalize filters
     const selectedTime = normalizeTimeFilterValue(timeParam);
     const restrictions = normalizeRestrictionFilterValues(restrictionParams);
 
+    const statuses = statusParams
+      .flatMap((value) => value.split(','))
+      .map((value) => value.trim())
+      .filter((value) => value.length > 0);
+
+    // Check if user is admin
+    const isAdmin = user.user_metadata?.role === 'admin';
+
     // Build query
     let query = supabase.from('spots').select('*');
+
+    // Non-admin users should never see draft spots
+    if (!isAdmin) {
+      query = query.neq('status', 'draft');
+    }
+
+    if (isAdmin && mine) {
+      query = query.eq('admin_owner_id', user.id);
+    }
 
     if (spotType) {
       query = query.eq('spot_type', spotType);
     }
-    if (status) {
-      query = query.eq('status', status);
+    if (statuses.length === 1) {
+      query = query.eq('status', statuses[0]);
+    }
+    if (statuses.length > 1) {
+      query = query.in('status', statuses);
     }
     if (selectedTime) {
       query = query.lte('open_from', selectedTime).gte('open_until', selectedTime);
@@ -105,13 +132,33 @@ export async function GET(request: NextRequest) {
 
     if (error) {
       console.error('Database error:', error);
-      return NextResponse.json({ error: 'Database error' }, { status: 500 });
+      return NextResponse.json(
+        {
+          error: 'Internal Server Error',
+          message: 'Failed to retrieve spots',
+          statusCode: 500,
+        } satisfies ApiError,
+        { status: 500 }
+      );
     }
 
-    return NextResponse.json(data as Spot[]);
+    const mappedSpots = (data as SpotRow[]).map((row) => toSpot(row, []));
+    const response: ApiResponse<Spot[]> = {
+      data: mappedSpots,
+      message: 'Spots retrieved successfully',
+    };
+
+    return NextResponse.json(response, { status: 200 });
   } catch (err) {
     console.error('Unexpected error:', err);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return NextResponse.json(
+      {
+        error: 'Internal Server Error',
+        message: 'Unexpected error while retrieving spots',
+        statusCode: 500,
+      } satisfies ApiError,
+      { status: 500 }
+    );
   }
 }
 
@@ -123,13 +170,27 @@ export async function POST(request: NextRequest) {
     } = await supabase.auth.getUser();
 
     if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      return NextResponse.json(
+        {
+          error: 'Unauthorized',
+          message: 'You must be signed in to create a spot',
+          statusCode: 401,
+        } satisfies ApiError,
+        { status: 401 }
+      );
     }
 
     // Check if user is admin (has role 'admin' in auth metadata)
     const isAdmin = user.user_metadata?.role === 'admin';
     if (!isAdmin) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      return NextResponse.json(
+        {
+          error: 'Forbidden',
+          message: 'Only admins can create spots',
+          statusCode: 403,
+        } satisfies ApiError,
+        { status: 403 }
+      );
     }
 
     const body = await request.json();
@@ -137,13 +198,12 @@ export async function POST(request: NextRequest) {
     // Validate input
     const validation = createSpotSchema.safeParse(body);
     if (!validation.success) {
+      const fieldErrors = validation.error.flatten().fieldErrors;
       return NextResponse.json(
         {
           error: 'Validation error',
-          issues: validation.error.issues.map((issue) => ({
-            path: issue.path.join('.'),
-            message: issue.message,
-          })),
+          message: 'Validation failed',
+          fieldErrors,
         },
         { status: 400 }
       );
@@ -185,7 +245,7 @@ export async function POST(request: NextRequest) {
           extension_ticket_cost: extensionTicketCost,
           open_from: openFrom,
           open_until: openUntil,
-          status: 'pending_approval',
+          status: 'draft',
         },
       ])
       .select()
@@ -194,15 +254,49 @@ export async function POST(request: NextRequest) {
     if (error) {
       if (error.code === '42501') {
         console.error('POST /api/spots denied by RLS policy', error);
-        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+        return NextResponse.json(
+          {
+            error: 'Forbidden',
+            message: 'Insert denied by row-level security policy',
+            statusCode: 403,
+          } satisfies ApiError,
+          { status: 403 }
+        );
       }
       console.error('Database error:', error);
-      return NextResponse.json({ error: 'Database error' }, { status: 500 });
+      return NextResponse.json(
+        {
+          error: 'Internal Server Error',
+          message: 'Failed to create spot',
+          statusCode: 500,
+        } satisfies ApiError,
+        { status: 500 }
+      );
     }
 
-    return NextResponse.json(data as Spot, { status: 201 });
+    // Fetch media for the spot (will be empty for new spot)
+    const { data: mediaData } = await supabase
+      .from('spot_media')
+      .select('*')
+      .eq('spot_id', data.id)
+      .order('display_order', { ascending: true });
+
+    const mappedSpot = toSpot(data as SpotRow, mediaData || []);
+    const response: ApiResponse<Spot> = {
+      data: mappedSpot,
+      message: 'Spot created successfully',
+    };
+
+    return NextResponse.json(response, { status: 201 });
   } catch (err) {
     console.error('Unexpected error:', err);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return NextResponse.json(
+      {
+        error: 'Internal Server Error',
+        message: 'Unexpected error while creating spot',
+        statusCode: 500,
+      } satisfies ApiError,
+      { status: 500 }
+    );
   }
 }

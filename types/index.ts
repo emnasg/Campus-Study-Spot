@@ -24,7 +24,25 @@ export interface ExampleItem {
 }
 
 export type SpotType = 'standard' | 'premium';
-export type SpotStatus = 'available' | 'pending_approval' | 'reserved' | 'in_use' | 'maintenance';
+export type SpotStatus =
+  | 'draft'
+  | 'available'
+  | 'pending_approval'
+  | 'reserved'
+  | 'in_use'
+  | 'maintenance';
+
+export type SpotMediaType = 'image' | 'video';
+
+export interface SpotMedia {
+  id: string;
+  spotId: string;
+  storagePath: string;
+  mediaType: SpotMediaType;
+  displayOrder: number;
+  uploadedBy: string;
+  createdAt: string;
+}
 
 export interface Spot {
   id: string;
@@ -40,6 +58,7 @@ export interface Spot {
   openFrom: string;
   openUntil: string;
   status: SpotStatus;
+  media: SpotMedia[];
   createdAt: string;
   updatedAt: string;
 }

@@ -21,6 +21,7 @@ const sampleSpots: Spot[] = [
     status: 'available',
     createdAt: '2026-03-01T00:00:00.000Z',
     updatedAt: '2026-03-01T00:00:00.000Z',
+    media: [],
   },
   {
     id: 'spot-2',
@@ -38,6 +39,7 @@ const sampleSpots: Spot[] = [
     status: 'pending_approval',
     createdAt: '2026-03-01T00:00:00.000Z',
     updatedAt: '2026-03-01T00:00:00.000Z',
+    media: [],
   },
 ];
 

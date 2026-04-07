@@ -42,10 +42,15 @@ graph TD
 	D --> D3[Booking History]
 	D --> D4[Plan And Tickets]
 
-	E --> E1[Post Spot]
-	E --> E2[My Posted Spots]
-	E --> E3[Spot Policies]
-	E --> E4[Spot Analytics]
+	E --> E1[Home]
+	E --> E2[Post Spot]
+	E --> E3[My Posted Spots]
+	E --> E4[Spot Policies]
+	E --> E5[Spot Analytics]
+	E --> E6[Account Menu]
+	E6 --> E61[Profile Settings]
+	E6 --> E62[View as Student]
+	E6 --> E63[Log Out]
 ```
 
 ---
@@ -93,20 +98,34 @@ graph LR
 
 ```mermaid
 graph LR
-	A[Admin Dashboard] --> A1[Post Spot]
-	A --> A2[My Posted Spots]
-	A --> A3[Spot Policies]
+	A[Admin Dashboard] --> A1[Home]
+	A --> A2[Post Spot]
+	A --> A3[My Posted Spots]
+	A --> A4[Spot Policies]
+	A --> A5[Spot Analytics]
+	A --> A6[Account Menu]
+	A6 --> A61[Profile Settings]
+	A6 --> A62[View as Student]
+	A6 --> A63[Log Out]
 
-	A1 --> A11[Set Name Location Capacity]
-	A1 --> A12[Set Spot Type: Standard or Premium]
-	A1 --> A13[Set Restrictions]
-	A1 --> A14[Set Open Window]
-	A1 --> A15[Set Premium Experience Features]
+	A2 --> A21[Set Name Location Capacity]
+	A2 --> A22[Set Spot Type: Standard or Premium]
+	A2 --> A23[Set Restrictions]
+	A2 --> A24[Set Open Window]
+	A2 --> A25[Set Premium Experience Features]
 
-	A3 --> A31[Set Spot Type Rules]
-	A3 --> A32[Set Premium Experience Features]
-	A3 --> A33[Set Availability Rules]
-	A3 --> A34[Set Extension Ticket Cost]
+	A4 --> A41[Set Spot Type Rules]
+	A4 --> A42[Set Premium Experience Features]
+	A4 --> A43[Set Availability Rules]
+	A4 --> A44[Set Extension Ticket Cost]
+
+	A62 --> A7[Student Navigation Mode]
+	A7 --> A71[Browse Spots]
+	A7 --> A72[My Bookings]
+	A7 --> A73[Booking History]
+	A7 --> A74[Plan And Tickets]
+	A7 --> A75[Pricing]
+	A7 --> A76[Go to Admin Dashboard]
 ```
 
 ### Admin Core Actions
@@ -119,8 +138,11 @@ graph LR
 6. Set extension eligibility and extension ticket cost.
 7. Manage premium experience features for premium spots.
 8. Manage posted spots.
+9. Switch to student navigation mode for wayfinding and flow validation.
+10. Return from student mode to Admin Dashboard from account controls.
 
 Note: admin has no billing page in this model.
+Note: in student navigation mode, admin can browse student routes while keeping admin authorization.
 
 ---
 
@@ -286,14 +308,21 @@ graph TD
 
 ```mermaid
 graph TD
-	A0[Login] --> A1[Post Spot]
-	A1 --> A2[Set Standard or Premium]
-	A2 --> A3[Set Features And Restrictions]
-	A3 --> A4[Set Availability Rules]
-	A4 --> A5[Set Premium Experience Features]
-	A5 --> A6[Set Extension Ticket Cost]
-	A6 --> A7[Set Open Window]
-	A7 --> A8[Publish And Manage]
+	A0[Login] --> A1[Admin Home]
+	A1 --> A2[Post Spot]
+	A2 --> A3[Set Standard or Premium]
+	A3 --> A4[Set Features And Restrictions]
+	A4 --> A5[Set Availability Rules]
+	A5 --> A6[Set Premium Experience Features]
+	A6 --> A7[Set Extension Ticket Cost]
+	A7 --> A8[Set Open Window]
+	A8 --> A9[Publish And Manage]
+	A9 --> A10{Need Student Perspective}
+	A10 -->|Yes| A11[Use Account Menu: View as Student]
+	A11 --> A12[Browse Student Pages]
+	A12 --> A13[Use Account Action: Go to Admin Dashboard]
+	A10 -->|No| A14[Continue Admin Operations]
+	A13 --> A14
 ```
 
 ---

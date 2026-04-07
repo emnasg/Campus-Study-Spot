@@ -20,6 +20,7 @@ const spotTypeLabels: Record<SpotType, string> = {
 };
 
 const spotStatusLabels: Record<SpotStatus, string> = {
+  draft: 'Draft',
   available: 'Available',
   pending_approval: 'Pending Approval',
   reserved: 'Reserved',

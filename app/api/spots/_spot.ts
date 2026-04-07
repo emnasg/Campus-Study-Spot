@@ -1,4 +1,4 @@
-import type { Spot } from '@/types';
+import type { Spot, SpotMedia } from '@/types';
 
 export interface SpotRow {
   id: string;
@@ -18,7 +18,29 @@ export interface SpotRow {
   updated_at: string;
 }
 
-export function toSpot(row: SpotRow): Spot {
+export interface SpotMediaRow {
+  id: string;
+  spot_id: string;
+  storage_path: string;
+  media_type: string;
+  display_order: number;
+  uploaded_by: string;
+  created_at: string;
+}
+
+export function toSpotMedia(row: SpotMediaRow): SpotMedia {
+  return {
+    id: row.id,
+    spotId: row.spot_id,
+    storagePath: row.storage_path,
+    mediaType: row.media_type as SpotMedia['mediaType'],
+    displayOrder: row.display_order,
+    uploadedBy: row.uploaded_by,
+    createdAt: row.created_at,
+  };
+}
+
+export function toSpot(row: SpotRow, mediaRows?: SpotMediaRow[]): Spot {
   return {
     id: row.id,
     adminOwnerId: row.admin_owner_id,
@@ -33,6 +55,7 @@ export function toSpot(row: SpotRow): Spot {
     openFrom: row.open_from,
     openUntil: row.open_until,
     status: row.status as Spot['status'],
+    media: (mediaRows || []).map(toSpotMedia),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

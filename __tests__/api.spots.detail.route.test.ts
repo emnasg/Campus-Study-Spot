@@ -1,24 +1,30 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET } from '@/app/api/spots/[id]/route';
 
 const mockGetUser = vi.fn();
-const mockSelectSingle = vi.fn();
-const mockEq = vi.fn();
-const mockSelect = vi.fn();
+const mockFrom = vi.fn();
+
+const mockSpotSingle = vi.fn();
+const mockSpotEq = vi.fn();
+const mockSpotSelect = vi.fn();
+
+const mockMediaOrder = vi.fn();
+const mockMediaEq = vi.fn();
+const mockMediaSelect = vi.fn();
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => ({
     auth: {
       getUser: mockGetUser,
     },
-    from: vi.fn(() => ({
-      select: mockSelect,
-    })),
+    from: mockFrom,
   })),
 }));
 
+const spotId = '11111111-1111-1111-1111-111111111111';
+
 const spotRow = {
-  id: '11111111-1111-1111-1111-111111111111',
+  id: spotId,
   admin_owner_id: 'admin-1',
   title: 'Library Quiet Pod',
   location: 'Level 2, East Wing',
@@ -35,24 +41,45 @@ const spotRow = {
   updated_at: '2026-03-26T12:00:00.000Z',
 };
 
+const mediaRows = [
+  {
+    id: 'media-1',
+    spot_id: spotId,
+    storage_path: `${spotId}/image-1.png`,
+    media_type: 'image',
+    display_order: 0,
+    uploaded_by: 'admin-1',
+    created_at: '2026-03-26T12:10:00.000Z',
+  },
+];
+
 describe('app/api/spots/[id] route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    // Mock the chain: select('*').eq('id', id).single()
-    mockEq.mockReturnValue({ single: mockSelectSingle });
-    mockSelect.mockReturnValue({ eq: mockEq });
+    mockSpotEq.mockReturnValue({ single: mockSpotSingle });
+    mockSpotSelect.mockReturnValue({ eq: mockSpotEq });
+
+    mockMediaEq.mockReturnValue({ order: mockMediaOrder });
+    mockMediaSelect.mockReturnValue({ eq: mockMediaEq });
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'spots') {
+        return { select: mockSpotSelect };
+      }
+      if (table === 'spot_media') {
+        return { select: mockMediaSelect };
+      }
+      return { select: vi.fn() };
+    });
   });
 
   it('returns 401 for unauthenticated GET', async () => {
     mockGetUser.mockResolvedValue({ data: { user: null }, error: null });
-    mockSelectSingle.mockResolvedValue({ data: null, error: null });
 
-    const request = new Request(
-      'http://localhost:3000/api/spots/11111111-1111-1111-1111-111111111111'
-    ) as never;
+    const request = new Request(`http://localhost:3000/api/spots/${spotId}`) as never;
     const response = await GET(request, {
-      params: Promise.resolve({ id: '11111111-1111-1111-1111-111111111111' }),
+      params: Promise.resolve({ id: spotId }),
     } as never);
     const body = await response.json();
 
@@ -60,18 +87,17 @@ describe('app/api/spots/[id] route', () => {
     expect(body.error).toBe('Unauthorized');
   });
 
-  it('returns 200 with spot data for authenticated GET', async () => {
+  it('returns 200 with mapped spot and media for authenticated GET', async () => {
     mockGetUser.mockResolvedValue({
       data: { user: { id: 'user-1', app_metadata: {} } },
       error: null,
     });
-    mockSelectSingle.mockResolvedValue({ data: spotRow, error: null });
+    mockSpotSingle.mockResolvedValue({ data: spotRow, error: null });
+    mockMediaOrder.mockResolvedValue({ data: mediaRows, error: null });
 
-    const request = new Request(
-      'http://localhost:3000/api/spots/11111111-1111-1111-1111-111111111111'
-    ) as never;
+    const request = new Request(`http://localhost:3000/api/spots/${spotId}`) as never;
     const response = await GET(request, {
-      params: Promise.resolve({ id: '11111111-1111-1111-1111-111111111111' }),
+      params: Promise.resolve({ id: spotId }),
     } as never);
     const body = await response.json();
 
@@ -81,6 +107,8 @@ describe('app/api/spots/[id] route', () => {
     expect(body.data.spotType).toBe('standard');
     expect(body.data.extensionTicketCost).toBe(2);
     expect(body.data.capacity).toBe(4);
+    expect(body.data.media).toHaveLength(1);
+    expect(body.data.media[0].mediaType).toBe('image');
   });
 
   it('returns 404 when spot not found', async () => {
@@ -88,7 +116,7 @@ describe('app/api/spots/[id] route', () => {
       data: { user: { id: 'user-1', app_metadata: {} } },
       error: null,
     });
-    mockSelectSingle.mockResolvedValue({
+    mockSpotSingle.mockResolvedValue({
       data: null,
       error: { code: 'PGRST116', message: 'No rows found' },
     });
@@ -111,7 +139,7 @@ describe('app/api/spots/[id] route', () => {
       data: { user: { id: 'user-1', app_metadata: {} } },
       error: null,
     });
-    mockSelectSingle.mockResolvedValue({
+    mockSpotSingle.mockResolvedValue({
       data: null,
       error: {
         code: '42501',
@@ -119,11 +147,9 @@ describe('app/api/spots/[id] route', () => {
       },
     });
 
-    const request = new Request(
-      'http://localhost:3000/api/spots/11111111-1111-1111-1111-111111111111'
-    ) as never;
+    const request = new Request(`http://localhost:3000/api/spots/${spotId}`) as never;
     const response = await GET(request, {
-      params: Promise.resolve({ id: '11111111-1111-1111-1111-111111111111' }),
+      params: Promise.resolve({ id: spotId }),
     } as never);
     const body = await response.json();
 
@@ -136,13 +162,11 @@ describe('app/api/spots/[id] route', () => {
       data: { user: { id: 'user-1', app_metadata: {} } },
       error: null,
     });
-    mockSelectSingle.mockRejectedValue(new Error('Database connection failed'));
+    mockSpotSingle.mockRejectedValue(new Error('Database connection failed'));
 
-    const request = new Request(
-      'http://localhost:3000/api/spots/11111111-1111-1111-1111-111111111111'
-    ) as never;
+    const request = new Request(`http://localhost:3000/api/spots/${spotId}`) as never;
     const response = await GET(request, {
-      params: Promise.resolve({ id: '11111111-1111-1111-1111-111111111111' }),
+      params: Promise.resolve({ id: spotId }),
     } as never);
     const body = await response.json();
 
