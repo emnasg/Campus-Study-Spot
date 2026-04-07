@@ -136,6 +136,16 @@ async function updateUserSubscriptionStatus({
 
   if (updateError) {
     console.error('Error updating subscription status:', updateError);
+    return;
+  } else {
+    console.log('Successfully updated/inserted subscription', {
+      customerId,
+      subscriptionId,
+      studentId,
+      resolvedStudentId,
+      plan,
+      status: mappedStatus,
+    });
   }
 }
 

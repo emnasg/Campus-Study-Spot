@@ -381,95 +381,54 @@ Students start on the Free plan by default. No subscription row means free-plan 
 
 Ticket pricing is platform-controlled (not admin-configurable). Extension ticket cost per spot is admin-configured on the spot itself (`extensionTicketCost`).
 
-## Domain API Routes (Sprint 3+)
-
-All domain routes require authentication. Unauthenticated requests receive a `401` response.
-
-### Response Envelope
-
-All success responses use the `ApiResponse<T>` wrapper:
-
-```typescript
-interface ApiResponse<T> {
-  data: T;
-  message?: string;
-}
-```
-
-All error responses use the `ApiError` shape (including Zod validation errors):
-
-```typescript
-interface ApiError {
-  error: string;
-  message: string;
-  statusCode: number;
-  fieldErrors?: Record<string, string[] | undefined>; // 400 only
-}
-```
-
-### Spots
+### Booking Extensions
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| `GET` | `/api/spots` | Student or Admin | List all spots. Optional `?spotType=standard\|premium` and `?status=` filters. |
-| `GET` | `/api/spots/[id]` | Student or Admin | Get a single spot by UUID. Returns `404` if not found. |
-| `POST` | `/api/spots` | **Admin only** | Create a new spot. Returns `403` for non-admin users. |
+| `POST` | `/api/bookings/[id]/extensions` | Student | Extend an existing booking using ticket balance. Student must own the booking and spot must allow extensions. |
 
-**POST `/api/spots` request body:**
+**POST `/api/bookings/[id]/extensions` request body:**
 
 ```typescript
 {
-  title: string;              // required
-  location: string;           // required
-  capacity: number;           // integer ≥ 1
-  spotType: "standard" | "premium";
-  experienceFeatures?: string[];  // default []
-  restrictions?: string[];        // default []
-  extensionAllowed: boolean;
-  extensionTicketCost?: number;   // integer ≥ 0, default 0
-  openFrom: string;           // HH:MM or HH:MM:SS
-  openUntil: string;          // HH:MM or HH:MM:SS
+  ticketsCost: number; // number of tickets required for extension
 }
 ```
 
-### Bookings
+**Response:**
+```typescript
+{
+  data: {
+    id: string;                    // booking UUID
+    endTime: string;               // updated ISO 8601 datetime
+    ticketsUsed: number;           // total tickets used for this booking
+    wasExtended: boolean;          // true if extension was successful
+  };
+}
+```
+
+### Ticket Purchases
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| `GET` | `/api/bookings` | Student | List the authenticated student's bookings (newest first). |
-| `POST` | `/api/bookings` | Student | Create a new booking. |
+| `POST` | `/api/tickets/purchases` | Student | Purchase a ticket bundle to add tickets to student's balance. |
 
-**POST `/api/bookings` request body:**
+**POST `/api/tickets/purchases` request body:**
 
 ```typescript
 {
-  spotId: string;                     // UUID
-  bookingType: "solo" | "group";
-  startTime: string;                  // ISO 8601 datetime
-  endTime: string;                    // ISO 8601 datetime
+  bundleId: string; // UUID of the ticket bundle to purchase
 }
 ```
 
-**Booking type rules:**
-- **Solo**: `status` is set to `reserved` immediately.
-- **Group**: `status` is set to `pending_approval`; `captainId` is set to the creating student's ID. The booking finalises once at least one invited member approves.
-
-### Subscriptions
-
-| Method | Path | Auth | Description |
-|--------|------|------|-------------|
-| `GET` | `/api/subscriptions` | Student | Get the authenticated student's current subscription. Returns `null` data when on the free plan. |
-
-Students start on the Free plan by default. No subscription row means free-plan access only (standard spots).
-
-### Tickets
-
-| Method | Path | Auth | Description |
-|--------|------|------|-------------|
-| `GET` | `/api/tickets/bundles` | Student | List all active ticket bundles available for purchase (sorted cheapest first). |
-| `GET` | `/api/tickets/balances` | Student | Get the authenticated student's ticket balance. Returns `0` when no balance row exists. |
-
-Ticket pricing is platform-controlled (not admin-configurable). Extension ticket cost per spot is admin-configured on the spot itself (`extensionTicketCost`).
+**Response:**
+```typescript
+{
+  data: {
+    balance: number; // student's updated total ticket balance
+  };
+}
+```
 
 ## Useful Resources
 

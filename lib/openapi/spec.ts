@@ -1,4 +1,12 @@
-export const implementedApiPaths = ['/api/health', '/api/example', '/api/spots/{id}'] as const;
+export const implementedApiPaths = [
+  '/api/health',
+  '/api/example',
+  '/api/spots/{id}',
+  '/api/tickets/bundles',
+  '/api/tickets/balances',
+  '/api/tickets/purchases',
+  '/api/bookings/{id}/extensions',
+] as const;
 
 export const openApiSpec = {
   openapi: '3.1.0',
@@ -28,6 +36,15 @@ export const openApiSpec = {
       name: 'Spots',
       description:
         'Study spot discovery and detail endpoints for students to browse and view booking-relevant information.',
+    },
+    {
+      name: 'Tickets',
+      description:
+        'Ticket bundle discovery, balance management, and purchase endpoints for managing extension tickets.',
+    },
+    {
+      name: 'Bookings',
+      description: 'Booking extension endpoints for extending active sessions using tickets.',
     },
   ],
   components: {
@@ -259,6 +276,169 @@ export const openApiSpec = {
           },
           message: {
             type: 'string',
+          },
+        },
+      },
+      TicketBundle: {
+        type: 'object',
+        additionalProperties: false,
+        required: [
+          'id',
+          'bundleName',
+          'ticketsInBundle',
+          'platformPriceCents',
+          'isActive',
+          'createdAt',
+          'updatedAt',
+        ],
+        properties: {
+          id: {
+            type: 'string',
+            format: 'uuid',
+          },
+          bundleName: {
+            type: 'string',
+          },
+          ticketsInBundle: {
+            type: 'integer',
+            minimum: 1,
+          },
+          platformPriceCents: {
+            type: 'integer',
+            minimum: 0,
+          },
+          isActive: {
+            type: 'boolean',
+          },
+          createdAt: {
+            type: 'string',
+            format: 'date-time',
+          },
+          updatedAt: {
+            type: 'string',
+            format: 'date-time',
+          },
+        },
+      },
+      StudentTicketBalance: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['studentId', 'ticketsRemaining', 'createdAt', 'updatedAt'],
+        properties: {
+          studentId: {
+            type: 'string',
+            format: 'uuid',
+          },
+          ticketsRemaining: {
+            type: 'integer',
+            minimum: 0,
+          },
+          createdAt: {
+            type: 'string',
+            format: 'date-time',
+          },
+          updatedAt: {
+            type: 'string',
+            format: 'date-time',
+          },
+        },
+      },
+      PurchaseTicketsRequest: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['bundleId'],
+        properties: {
+          bundleId: {
+            type: 'string',
+            format: 'uuid',
+          },
+        },
+      },
+      ExtendBookingRequest: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['newEndTime'],
+        properties: {
+          newEndTime: {
+            type: 'string',
+            format: 'date-time',
+          },
+        },
+      },
+      Booking: {
+        type: 'object',
+        additionalProperties: false,
+        required: [
+          'id',
+          'spotId',
+          'studentId',
+          'bookingType',
+          'captainId',
+          'approvedMembersCount',
+          'approvalDeadline',
+          'startTime',
+          'endTime',
+          'wasExtended',
+          'ticketsUsed',
+          'status',
+          'createdAt',
+          'updatedAt',
+        ],
+        properties: {
+          id: {
+            type: 'string',
+            format: 'uuid',
+          },
+          spotId: {
+            type: 'string',
+            format: 'uuid',
+          },
+          studentId: {
+            type: 'string',
+            format: 'uuid',
+          },
+          bookingType: {
+            type: 'string',
+            enum: ['solo', 'group'],
+          },
+          captainId: {
+            type: ['string', 'null'],
+            format: 'uuid',
+          },
+          approvedMembersCount: {
+            type: 'integer',
+            minimum: 0,
+          },
+          approvalDeadline: {
+            type: ['string', 'null'],
+            format: 'date-time',
+          },
+          startTime: {
+            type: 'string',
+            format: 'date-time',
+          },
+          endTime: {
+            type: 'string',
+            format: 'date-time',
+          },
+          wasExtended: {
+            type: 'boolean',
+          },
+          ticketsUsed: {
+            type: 'integer',
+            minimum: 0,
+          },
+          status: {
+            type: 'string',
+            enum: ['pending_approval', 'reserved', 'in_use', 'completed', 'canceled', 'expired'],
+          },
+          createdAt: {
+            type: 'string',
+            format: 'date-time',
+          },
+          updatedAt: {
+            type: 'string',
+            format: 'date-time',
           },
         },
       },
@@ -587,6 +767,313 @@ export const openApiSpec = {
                 example: {
                   error: 'Internal Server Error',
                   message: 'Failed to retrieve spot',
+                  statusCode: 500,
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    '/api/tickets/purchases': {
+      post: {
+        tags: ['Tickets'],
+        summary: 'Purchase a ticket bundle',
+        description:
+          "Purchases a ticket bundle and adds tickets to the student's balance. Assumes payment has been processed successfully.",
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                $ref: '#/components/schemas/PurchaseTicketsRequest',
+              },
+              example: {
+                bundleId: '55555555-5555-5555-5555-555555555555',
+              },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: 'Ticket purchase successful.',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    data: {
+                      $ref: '#/components/schemas/StudentTicketBalance',
+                    },
+                    message: {
+                      type: 'string',
+                    },
+                  },
+                },
+                example: {
+                  data: {
+                    studentId: 'user-1',
+                    ticketsRemaining: 15,
+                    createdAt: '2026-03-26T12:00:00.000Z',
+                    updatedAt: '2026-03-26T12:00:00.000Z',
+                  },
+                  message: 'Ticket purchase successful',
+                },
+              },
+            },
+          },
+          '400': {
+            description: 'Invalid request or bundle validation failed.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+                examples: {
+                  invalidBundle: {
+                    summary: 'Bundle not found or inactive',
+                    value: {
+                      error: 'Bad Request',
+                      message: 'This ticket bundle is no longer available for purchase',
+                      statusCode: 400,
+                    },
+                  },
+                  validationError: {
+                    summary: 'Invalid UUID format',
+                    value: {
+                      error: 'Validation Error',
+                      message: 'Invalid purchase request',
+                      statusCode: 400,
+                      fieldErrors: {
+                        bundleId: ['bundleId must be a valid UUID'],
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          '401': {
+            description: 'The caller is not authenticated.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+                example: {
+                  error: 'Unauthorized',
+                  message: 'You must be signed in to purchase tickets',
+                  statusCode: 401,
+                },
+              },
+            },
+          },
+          '404': {
+            description: 'Ticket bundle not found.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+                example: {
+                  error: 'Not Found',
+                  message: 'Ticket bundle not found',
+                  statusCode: 404,
+                },
+              },
+            },
+          },
+          '500': {
+            description: 'Unexpected server error while processing purchase.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+                example: {
+                  error: 'Internal Server Error',
+                  message: 'Failed to process ticket purchase',
+                  statusCode: 500,
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    '/api/bookings/{id}/extensions': {
+      post: {
+        tags: ['Bookings'],
+        summary: 'Extend a booking using tickets',
+        description:
+          "Extends an active booking by a specified duration using the student's ticket balance. The spot must allow extensions and the student must have sufficient tickets.",
+        parameters: [
+          {
+            name: 'id',
+            in: 'path',
+            required: true,
+            schema: {
+              type: 'string',
+              format: 'uuid',
+            },
+            description: 'The UUID of the booking to extend',
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                $ref: '#/components/schemas/ExtendBookingRequest',
+              },
+              example: {
+                newEndTime: '2026-04-07T13:00:00Z',
+              },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: 'Booking extended successfully.',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    data: {
+                      $ref: '#/components/schemas/Booking',
+                    },
+                    message: {
+                      type: 'string',
+                    },
+                  },
+                },
+                example: {
+                  data: {
+                    id: '77777777-7777-7777-7777-777777777777',
+                    spotId: '88888888-8888-8888-8888-888888888888',
+                    studentId: 'user-1',
+                    bookingType: 'solo',
+                    captainId: null,
+                    approvedMembersCount: 0,
+                    approvalDeadline: null,
+                    startTime: '2026-04-07T09:00:00Z',
+                    endTime: '2026-04-07T13:00:00Z',
+                    wasExtended: true,
+                    ticketsUsed: 2,
+                    status: 'in_use',
+                    createdAt: '2026-04-07T08:00:00.000Z',
+                    updatedAt: '2026-04-07T11:30:00.000Z',
+                  },
+                  message: 'Booking extended successfully',
+                },
+              },
+            },
+          },
+          '400': {
+            description: 'Invalid request or booking validation failed.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+                examples: {
+                  insufficientTickets: {
+                    summary: 'Not enough tickets to extend',
+                    value: {
+                      error: 'Bad Request',
+                      message: 'Insufficient ticket balance. Required: 2, Available: 1',
+                      statusCode: 400,
+                    },
+                  },
+                  noExtensions: {
+                    summary: 'Spot does not allow extensions',
+                    value: {
+                      error: 'Bad Request',
+                      message: 'This spot does not allow extensions',
+                      statusCode: 400,
+                    },
+                  },
+                  invalidTime: {
+                    summary: 'New end time must be after current end time',
+                    value: {
+                      error: 'Bad Request',
+                      message: 'New end time must be after the current booking end time',
+                      statusCode: 400,
+                    },
+                  },
+                },
+              },
+            },
+          },
+          '401': {
+            description: 'The caller is not authenticated.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+                example: {
+                  error: 'Unauthorized',
+                  message: 'You must be signed in to extend a booking',
+                  statusCode: 401,
+                },
+              },
+            },
+          },
+          '403': {
+            description: 'The caller does not own the booking or RLS policy denies access.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+                examples: {
+                  notOwner: {
+                    summary: 'Booking belongs to another user',
+                    value: {
+                      error: 'Forbidden',
+                      message: 'You can only extend your own bookings',
+                      statusCode: 403,
+                    },
+                  },
+                  policyDenied: {
+                    summary: 'RLS policy blocks access',
+                    value: {
+                      error: 'Forbidden',
+                      message: 'Booking access blocked by policy',
+                      statusCode: 403,
+                    },
+                  },
+                },
+              },
+            },
+          },
+          '404': {
+            description: 'Booking not found.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+                example: {
+                  error: 'Not Found',
+                  message: 'Booking not found',
+                  statusCode: 404,
+                },
+              },
+            },
+          },
+          '500': {
+            description: 'Unexpected server error while extending the booking.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+                example: {
+                  error: 'Internal Server Error',
+                  message: 'Failed to extend booking',
                   statusCode: 500,
                 },
               },

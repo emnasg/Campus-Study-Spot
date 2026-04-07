@@ -24,6 +24,7 @@ export default async function StudentDashboardLayout({
     redirect('/admin/dashboard');
   }
 
+  // Check for active subscription in database
   const { data: subscription } = await supabase
     .from('subscriptions')
     .select('id')
@@ -33,7 +34,22 @@ export default async function StudentDashboardLayout({
     .limit(1)
     .maybeSingle();
 
-  if (!subscription) {
+  // Also check for the protection cookie (set after checkout completion)
+  // This gives the Stripe webhook time to fire and create the subscription in the database.
+  // Without this, users get redirected to pricing during the brief window between
+  // checkout completion and webhook processing.
+  const hasSubscriptionCookie = cookieStore.get('has-subscription')?.value === 'true';
+
+  if (process.env.NODE_ENV === 'development') {
+    console.log('[DASHBOARD-LAYOUT] Subscription check:', {
+      hasSubscription: !!subscription,
+      hasSubscriptionCookie,
+      userId: user.id,
+      redirecting: !subscription && !hasSubscriptionCookie,
+    });
+  }
+
+  if (!subscription && !hasSubscriptionCookie) {
     redirect('/pricing?reason=subscription-required');
   }
 

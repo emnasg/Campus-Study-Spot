@@ -65,22 +65,35 @@ export function AuthProvider({ children }: { children: ReactNode }): React.React
       // Clear protection window once DB confirms premium (webhook fired).
       if (resolvedPlan === 'premium') {
         optimisticPremiumUntilRef.current = null;
+        // Clear the subscription protection cookie now that webhook has confirmed subscription
+        document.cookie = 'has-subscription=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+
+        if (process.env.NODE_ENV === 'development') {
+          console.log('[AUTH-PROVIDER] Premium confirmed in DB, clearing protection cookie');
+        }
       }
 
       setHasSubscription(Boolean(data?.data));
       setSubscriptionPlan(resolvedPlan);
-    } catch {
+    } catch (error) {
+      if (process.env.NODE_ENV === 'development') {
+        console.error('[AUTH-PROVIDER] Failed to refresh subscription:', error);
+      }
       setHasSubscription(false);
       setSubscriptionPlan(null);
     }
   }, []);
 
   const markPremiumActivated = useCallback((): void => {
-    // Set optimistic premium state and protect it from being overwritten for 10 seconds,
-    // giving the Stripe webhook time to update the database.
-    optimisticPremiumUntilRef.current = Date.now() + 10_000;
+    // Set optimistic premium state and protect it from being overwritten for 5 minutes,
+    // matching the server-side protection cookie duration. This prevents the user from
+    // being redirected while the Stripe webhook processes the subscription.
+    optimisticPremiumUntilRef.current = Date.now() + 5 * 60 * 1000; // 5 minutes
     setHasSubscription(true);
     setSubscriptionPlan('premium');
+    if (process.env.NODE_ENV === 'development') {
+      console.log('[AUTH-PROVIDER] Marked premium as activated, protecting for 5 minutes');
+    }
   }, []);
 
   useEffect(() => {

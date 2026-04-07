@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
           quantity: 1,
         },
       ],
-      success_url: `${appBaseUrl}/pricing?checkout=success`,
+      success_url: `${appBaseUrl}/pricing?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${appBaseUrl}/pricing?checkout=cancel`,
       metadata: {
         student_id: user.id,
