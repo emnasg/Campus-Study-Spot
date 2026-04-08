@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import MyBookingsClient from './MyBookingsClient';
 
+import MyBookingsPanel from './MyBookingsPanel';
+
 export const metadata: Metadata = {
   title: 'Dashboard | My Bookings',
   description: 'View active and upcoming study spot bookings.',
@@ -23,9 +25,7 @@ export default async function MyBookingsPage({
         Track your active and upcoming bookings, including pending approval group sessions.
       </p>
 
-      <div className="mt-8">
-        <MyBookingsClient selectedSpotId={selectedSpotId} />
-      </div>
+      <MyBookingsPanel selectedSpotId={selectedSpotId} />
     </section>
   );
 }

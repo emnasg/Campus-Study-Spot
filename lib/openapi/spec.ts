@@ -2,6 +2,9 @@ export const implementedApiPaths = [
   '/api/health',
   '/api/example',
   '/api/spots/{id}',
+  '/api/bookings',
+  '/api/bookings/{id}/members',
+  '/api/bookings/{id}/members/{memberId}',
   '/api/ai/recommendations',
   '/api/tickets/bundles',
   '/api/tickets/balances',
@@ -644,6 +647,82 @@ export const openApiSpec = {
           },
         },
       },
+      BookingMember: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['bookingId', 'memberId', 'inviteStatus', 'approvedAt', 'createdAt'],
+        properties: {
+          bookingId: {
+            type: 'string',
+            format: 'uuid',
+          },
+          memberId: {
+            type: 'string',
+            format: 'uuid',
+          },
+          inviteStatus: {
+            type: 'string',
+            enum: ['pending', 'approved', 'declined'],
+          },
+          approvedAt: {
+            type: ['string', 'null'],
+            format: 'date-time',
+          },
+          createdAt: {
+            type: 'string',
+            format: 'date-time',
+          },
+        },
+      },
+      AddBookingMembersRequest: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['memberIds'],
+        properties: {
+          memberIds: {
+            type: 'array',
+            minItems: 1,
+            items: {
+              type: 'string',
+              format: 'uuid',
+            },
+          },
+        },
+      },
+      CreateBookingRequest: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['spotId', 'bookingType', 'startTime', 'endTime'],
+        properties: {
+          spotId: {
+            type: 'string',
+            format: 'uuid',
+          },
+          bookingType: {
+            type: 'string',
+            enum: ['solo', 'group'],
+          },
+          startTime: {
+            type: 'string',
+            format: 'date-time',
+          },
+          endTime: {
+            type: 'string',
+            format: 'date-time',
+          },
+        },
+      },
+      RespondToBookingInviteRequest: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['inviteStatus'],
+        properties: {
+          inviteStatus: {
+            type: 'string',
+            enum: ['approved', 'declined'],
+          },
+        },
+      },
     },
   },
   paths: {
@@ -1170,6 +1249,65 @@ export const openApiSpec = {
         },
       },
     },
+    '/api/tickets/bundles': {
+      get: {
+        tags: ['Tickets'],
+        summary: 'List active ticket bundles',
+        responses: {
+          '200': {
+            description: 'Ticket bundles retrieved successfully.',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['data'],
+                  properties: {
+                    data: {
+                      type: 'array',
+                      items: {
+                        $ref: '#/components/schemas/TicketBundle',
+                      },
+                    },
+                    message: {
+                      type: 'string',
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    '/api/tickets/balances': {
+      get: {
+        tags: ['Tickets'],
+        summary: 'Get ticket balance for the authenticated student',
+        responses: {
+          '200': {
+            description: 'Ticket balance retrieved successfully.',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['data'],
+                  properties: {
+                    data: {
+                      $ref: '#/components/schemas/StudentTicketBalance',
+                    },
+                    message: {
+                      type: 'string',
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
     '/api/tickets/purchases': {
       post: {
         tags: ['Tickets'],
@@ -1289,6 +1427,339 @@ export const openApiSpec = {
                   error: 'Internal Server Error',
                   message: 'Failed to process ticket purchase',
                   statusCode: 500,
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    '/api/bookings': {
+      get: {
+        tags: ['Bookings'],
+        summary: 'List bookings for the authenticated student',
+        responses: {
+          '200': {
+            description: 'Bookings retrieved successfully.',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['data'],
+                  properties: {
+                    data: {
+                      type: 'array',
+                      items: {
+                        $ref: '#/components/schemas/Booking',
+                      },
+                    },
+                    message: {
+                      type: 'string',
+                    },
+                  },
+                },
+              },
+            },
+          },
+          '401': {
+            description: 'The caller is not authenticated.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+              },
+            },
+          },
+        },
+      },
+      post: {
+        tags: ['Bookings'],
+        summary: 'Create a booking',
+        description:
+          'Creates a solo or group booking. Group bookings start as pending_approval and finalize after at least one invited member approves.',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                $ref: '#/components/schemas/CreateBookingRequest',
+              },
+            },
+          },
+        },
+        responses: {
+          '201': {
+            description: 'Booking created successfully.',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['data'],
+                  properties: {
+                    data: {
+                      $ref: '#/components/schemas/Booking',
+                    },
+                    message: {
+                      type: 'string',
+                    },
+                  },
+                },
+              },
+            },
+          },
+          '400': {
+            description: 'Validation failed.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+              },
+            },
+          },
+          '401': {
+            description: 'The caller is not authenticated.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    '/api/bookings/{id}/members': {
+      get: {
+        tags: ['Bookings'],
+        summary: 'List members invited to a group booking',
+        parameters: [
+          {
+            name: 'id',
+            in: 'path',
+            required: true,
+            schema: {
+              type: 'string',
+              format: 'uuid',
+            },
+          },
+        ],
+        responses: {
+          '200': {
+            description: 'Booking members retrieved successfully.',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['data'],
+                  properties: {
+                    data: {
+                      type: 'array',
+                      items: {
+                        $ref: '#/components/schemas/BookingMember',
+                      },
+                    },
+                    message: {
+                      type: 'string',
+                    },
+                  },
+                },
+              },
+            },
+          },
+          '401': {
+            description: 'The caller is not authenticated.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+              },
+            },
+          },
+          '403': {
+            description: 'The caller is not a participant in the booking.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+              },
+            },
+          },
+        },
+      },
+      post: {
+        tags: ['Bookings'],
+        summary: 'Invite members to a pending group booking',
+        description:
+          'Captains can invite one or more members using user UUIDs. Group booking remains pending_approval until one member approves.',
+        parameters: [
+          {
+            name: 'id',
+            in: 'path',
+            required: true,
+            schema: {
+              type: 'string',
+              format: 'uuid',
+            },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                $ref: '#/components/schemas/AddBookingMembersRequest',
+              },
+            },
+          },
+        },
+        responses: {
+          '201': {
+            description: 'Members invited successfully.',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['data'],
+                  properties: {
+                    data: {
+                      type: 'array',
+                      items: {
+                        $ref: '#/components/schemas/BookingMember',
+                      },
+                    },
+                    message: {
+                      type: 'string',
+                    },
+                  },
+                },
+              },
+            },
+          },
+          '400': {
+            description: 'Validation or booking state error.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+              },
+            },
+          },
+          '403': {
+            description: 'Only the captain or admin may invite members.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+              },
+            },
+          },
+          '409': {
+            description: 'One or more members are already invited.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    '/api/bookings/{id}/members/{memberId}': {
+      patch: {
+        tags: ['Bookings'],
+        summary: 'Respond to a booking invitation',
+        description:
+          'Invited members approve or decline a pending invitation. Group booking finalizes after the first approval.',
+        parameters: [
+          {
+            name: 'id',
+            in: 'path',
+            required: true,
+            schema: {
+              type: 'string',
+              format: 'uuid',
+            },
+          },
+          {
+            name: 'memberId',
+            in: 'path',
+            required: true,
+            schema: {
+              type: 'string',
+              format: 'uuid',
+            },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                $ref: '#/components/schemas/RespondToBookingInviteRequest',
+              },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: 'Invitation updated successfully.',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['data'],
+                  properties: {
+                    data: {
+                      $ref: '#/components/schemas/BookingMember',
+                    },
+                    message: {
+                      type: 'string',
+                    },
+                  },
+                },
+              },
+            },
+          },
+          '401': {
+            description: 'The caller is not authenticated.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+              },
+            },
+          },
+          '403': {
+            description: 'The caller is not allowed to respond for this member.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+              },
+            },
+          },
+          '404': {
+            description: 'Invitation not found.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
                 },
               },
             },

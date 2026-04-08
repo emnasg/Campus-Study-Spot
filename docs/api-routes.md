@@ -258,6 +258,9 @@ interface ApiError {
 |--------|------|------|-------------|
 | `GET` | `/api/bookings` | Student | List the authenticated student's bookings (newest first). |
 | `POST` | `/api/bookings` | Student | Create a new booking. |
+| `GET` | `/api/bookings/[id]/members` | Captain, invited member, or Admin | List invited members and invite statuses for a group booking. |
+| `POST` | `/api/bookings/[id]/members` | Captain or Admin | Invite one or more members to a pending group booking. |
+| `PATCH` | `/api/bookings/[id]/members/[memberId]` | Invited member or Admin | Approve or decline a booking invite. |
 
 **POST `/api/bookings` request body:**
 
@@ -272,7 +275,29 @@ interface ApiError {
 
 **Booking type rules:**
 - **Solo**: `status` is set to `reserved` immediately.
-- **Group**: `status` is set to `pending_approval`; `captainId` is set to the creating student's ID. The booking finalises once at least one invited member approves.
+- **Group**: `status` is set to `pending_approval`; `captainId` is set to the creating student's ID. Captains must invite at least one additional member for a valid group workflow.
+
+**POST `/api/bookings/[id]/members` request body:**
+
+```typescript
+{
+  memberIds: string[]; // UUIDs, required, no duplicates
+}
+```
+
+**PATCH `/api/bookings/[id]/members/[memberId]` request body:**
+
+```typescript
+{
+  inviteStatus: "approved" | "declined";
+}
+```
+
+**Group booking state model:**
+- **Invited**: `booking_members.invite_status = pending`
+- **Approved**: `booking_members.invite_status = approved`
+- **Pending**: `bookings.status = pending_approval`
+- **Finalized**: `bookings.status = reserved` (triggered automatically after first approval)
 
 **Availability rules:**
 - The spot must exist and be in `available` status.

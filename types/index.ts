@@ -91,6 +91,28 @@ export interface Booking {
 
 export type InviteStatus = 'pending' | 'approved' | 'declined';
 
+export const GROUP_BOOKING_STATE_MODEL = {
+  invited: 'pending',
+  approved: 'approved',
+  pending: 'pending_approval',
+  finalized: 'reserved',
+} as const;
+
+export const bookingStatusLabelMap: Record<BookingStatus, string> = {
+  pending_approval: 'Pending Approval',
+  reserved: 'Reserved',
+  in_use: 'In Use',
+  completed: 'Completed',
+  canceled: 'Canceled',
+  expired: 'Expired',
+};
+
+export const inviteStatusLabelMap: Record<InviteStatus, string> = {
+  pending: 'Invited',
+  approved: 'Approved',
+  declined: 'Declined',
+};
+
 export interface BookingMember {
   bookingId: string;
   memberId: string;
