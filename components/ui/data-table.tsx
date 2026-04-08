@@ -42,6 +42,19 @@ export interface DataTableProps {
   updateUserRoleAction?: (formData: FormData) => Promise<void>;
 }
 
+function RoleBadge({ role }: { role: AdminUserTableRow['role'] }): React.ReactElement {
+  return (
+    <span
+      className={cn(
+        'rounded-full px-2 py-1 text-xs font-medium',
+        role === 'admin' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'
+      )}
+    >
+      {role}
+    </span>
+  );
+}
+
 function toSortValue(row: AdminUserTableRow, column: SortableColumn): string {
   switch (column) {
     case 'name':
@@ -142,12 +155,12 @@ export function DataTable({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <details className="group relative">
-          <summary className="cursor-pointer rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <details className="group relative w-full sm:w-auto">
+          <summary className="w-full cursor-pointer rounded-md border border-border px-3 py-1.5 text-left text-xs font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 sm:w-auto">
             Columns
           </summary>
-          <div className="absolute z-10 mt-2 w-48 rounded-lg border border-border bg-background p-3 shadow-lg">
+          <div className="absolute left-0 right-0 z-10 mt-2 rounded-lg border border-border bg-background p-3 shadow-lg sm:left-auto sm:right-0 sm:w-56">
             <ul className="space-y-2 text-sm">
               {(Object.keys(COLUMN_LABELS) as SortableColumn[]).map((column) => (
                 <li key={column}>
@@ -167,7 +180,79 @@ export function DataTable({
         </details>
       </div>
 
-      <div className="overflow-x-auto">
+      <div data-testid="data-table-mobile-cards" className="space-y-3 md:hidden">
+        {sortedRows.length === 0 ? (
+          <p className="rounded-lg border border-border bg-muted/40 p-4 text-sm text-muted-foreground">
+            {emptyLabel}
+          </p>
+        ) : (
+          sortedRows.map((row) => {
+            const nextRole: 'admin' | 'user' = row.role === 'admin' ? 'user' : 'admin';
+
+            return (
+              <article key={row.id} className="rounded-lg border border-border bg-muted/20 p-4">
+                <dl className="space-y-2 text-sm">
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="text-muted-foreground">Name</dt>
+                    <dd className="max-w-[70%] text-right font-medium text-foreground">
+                      <span className="line-clamp-2">{row.name}</span>
+                    </dd>
+                  </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="text-muted-foreground">Email</dt>
+                    <dd className="max-w-[70%] text-right text-foreground">
+                      <span className="break-all">{row.email}</span>
+                    </dd>
+                  </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="text-muted-foreground">Role</dt>
+                    <dd>
+                      <RoleBadge role={row.role} />
+                    </dd>
+                  </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="text-muted-foreground">Plan</dt>
+                    <dd className="text-foreground">{row.plan}</dd>
+                  </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="text-muted-foreground">Joined</dt>
+                    <dd className="text-foreground">{row.joined}</dd>
+                  </div>
+                </dl>
+
+                <div className="mt-4">
+                  {row.isCurrentUser ? (
+                    <span className="inline-flex rounded-full bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
+                      Current user
+                    </span>
+                  ) : updateUserRoleAction ? (
+                    <form action={updateUserRoleAction}>
+                      <input type="hidden" name="userId" value={row.id} />
+                      <input type="hidden" name="role" value={nextRole} />
+                      <button
+                        type="submit"
+                        className="inline-flex min-h-11 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                      >
+                        {row.role === 'admin' ? 'Demote to user' : 'Promote to admin'}
+                      </button>
+                    </form>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled
+                      className="inline-flex min-h-11 items-center rounded-md border border-border px-4 text-sm font-medium text-muted-foreground"
+                    >
+                      Actions unavailable
+                    </button>
+                  )}
+                </div>
+              </article>
+            );
+          })
+        )}
+      </div>
+
+      <div data-testid="data-table-desktop" className="hidden overflow-x-auto md:block">
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="border-b border-border">
@@ -210,20 +295,13 @@ export function DataTable({
                       <td className="py-3 text-foreground">{row.name}</td>
                     )}
                     {visibleColumns.includes('email') && (
-                      <td className="py-3 text-muted-foreground">{row.email}</td>
+                      <td className="max-w-xs py-3 text-muted-foreground">
+                        <span className="block truncate">{row.email}</span>
+                      </td>
                     )}
                     {visibleColumns.includes('role') && (
                       <td className="py-3">
-                        <span
-                          className={cn(
-                            'rounded-full px-2 py-1 text-xs font-medium',
-                            row.role === 'admin'
-                              ? 'bg-primary/10 text-primary'
-                              : 'bg-muted text-muted-foreground'
-                          )}
-                        >
-                          {row.role}
-                        </span>
+                        <RoleBadge role={row.role} />
                       </td>
                     )}
                     {visibleColumns.includes('plan') && (

@@ -23,6 +23,27 @@ const sampleRows: AdminUserTableRow[] = [
   },
 ];
 
+const mobileStressRows: AdminUserTableRow[] = [
+  {
+    id: '3',
+    name: 'Patricia Montgomery-Santos',
+    email: 'patricia.montgomery-santos.long.email.address+campus.admin@exampleuniversitydomain.ca',
+    role: 'admin',
+    plan: 'Premium',
+    joined: '2026-01-12',
+    isCurrentUser: false,
+  },
+  {
+    id: '4',
+    name: 'Kim',
+    email: 'kim@example.com',
+    role: 'user',
+    plan: 'Free',
+    joined: '2026-03-28',
+    isCurrentUser: true,
+  },
+];
+
 const meta = {
   title: 'UI/DataTable',
   component: DataTable,
@@ -67,5 +88,24 @@ export const EmptyState: Story = {
     tableId: 'storybook-admin-users-empty',
     rows: [],
     emptyLabel: 'No users found.',
+  },
+};
+
+export const MobileCards: Story = {
+  args: {
+    tableId: 'storybook-admin-users-mobile-cards',
+    rows: mobileStressRows,
+    emptyLabel: 'No users found.',
+  },
+  parameters: {
+    viewport: {
+      defaultViewport: 'mobile1',
+    },
+    docs: {
+      description: {
+        story:
+          'Mobile-focused scenario with long values to verify card readability, wrapping, and action control spacing on narrow screens.',
+      },
+    },
   },
 };
