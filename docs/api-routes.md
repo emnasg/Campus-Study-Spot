@@ -296,7 +296,7 @@ Students start on the Free plan by default. No subscription row means free-plan 
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| `POST` | `/api/ai/recommendations` | **Premium Student** | Returns ranked study spot recommendations with deterministic mock busyness windows and amenity-fit scoring. Includes per-user rate limits and reliability telemetry events. |
+| `POST` | `/api/ai/recommendations` | **Premium Student** | Returns ranked study spot recommendations where AI selects final results from a server-generated candidate pool. Includes deterministic fallback ranking, per-user rate limits, and reliability telemetry events. |
 
 **POST `/api/ai/recommendations` request body:**
 
@@ -332,7 +332,7 @@ Students start on the Free plan by default. No subscription row means free-plan 
 - Source: `lib/ai/telemetry.ts`.
 
 **Response highlights:**
-- `aiProvider`: `openrouter` when model enhancement succeeds, otherwise `mock`
+- `aiProvider`: `openrouter` when model selection succeeds, otherwise `mock`
 - `assumptions.forecastModel`: `deterministic-mock-v1`
 - Each recommendation includes:
   - `predictedBusyScore` (0-100)
@@ -340,6 +340,11 @@ Students start on the Free plan by default. No subscription row means free-plan 
   - `bestWindows[]` time-window suggestions
   - `matchedAmenities[]` and `missingAmenities[]`
   - `reason` and `fitSummary`
+
+**Selection flow:**
+- The server builds a deterministic candidate pool using busyness and amenity-fit scoring.
+- AI selects and orders final recommendations from that candidate set only.
+- If AI is unavailable or returns unusable output, the endpoint falls back to deterministic ranking.
 
 **Common AI route error statuses:**
 - `401` unauthenticated

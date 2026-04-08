@@ -24,6 +24,7 @@ import { recordAiRecommendationEvent } from '@/lib/ai/telemetry';
 const ACTIVE_PREMIUM_STATUSES = new Set(['active', 'trialing']);
 const DEFAULT_MAX_RESULTS = 3;
 const MAX_MAX_RESULTS = 5;
+const MAX_AI_CANDIDATES = 20;
 const PROMPT_TEXT_MAX_CHARS = 80;
 const PROMPT_TOKEN_MAX_CHARS = 32;
 
@@ -99,7 +100,7 @@ interface RecommendationResponse {
   recommendations: RecommendationRow[];
 }
 
-const aiReasonSchema = z.object({
+const aiSelectionSchema = z.object({
   items: z.array(
     z.object({
       spotId: z.string(),
@@ -302,20 +303,28 @@ function buildDefaultReason(item: RecommendationRow): { reason: string; fitSumma
   };
 }
 
-async function maybeEnhanceReasonsWithAi(input: {
+async function maybeSelectRecommendationsWithAi(input: {
   items: RecommendationRow[];
+  maxResults: number;
   taskType: string;
   bookingType: 'solo' | 'group';
   noisePreference: 'quiet' | 'moderate' | 'collaborative';
 }): Promise<{
   aiProvider: RecommendationResponse['aiProvider'];
   model: string | null;
-  fallbackReason: 'missing_api_key' | 'provider_error' | null;
+  fallbackReason: 'missing_api_key' | 'provider_error' | 'invalid_selection' | null;
+  selectedSpotIds: string[];
   map: Map<string, { reason: string; fitSummary: string }>;
 }> {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) {
-    return { aiProvider: 'mock', model: null, fallbackReason: 'missing_api_key', map: new Map() };
+    return {
+      aiProvider: 'mock',
+      model: null,
+      fallbackReason: 'missing_api_key',
+      selectedSpotIds: [],
+      map: new Map(),
+    };
   }
 
   const model = process.env.OPENROUTER_MODEL ?? 'meta-llama/llama-3.1-8b-instruct:free';
@@ -331,20 +340,23 @@ async function maybeEnhanceReasonsWithAi(input: {
   try {
     const { object } = await generateObject({
       model: openrouter(model),
-      schema: aiReasonSchema,
-      prompt: `You are improving recommendation explanations for students.
+      schema: aiSelectionSchema,
+      prompt: `You are selecting the best study spots for a student from a provided candidate pool.
     Task type: ${sanitizePromptText(input.taskType, PROMPT_TEXT_MAX_CHARS)}
 Booking type: ${input.bookingType}
 Noise preference: ${input.noisePreference}
 
-For each item, produce short practical reason and fitSummary (1 sentence each).
-Use the provided metrics only and keep language plain and direct.
+Select up to ${input.maxResults} spots and return them in ranked order (best first).
+Use only spot IDs from the candidate list. Do not invent IDs.
+For each selected spot, provide a short practical reason and fitSummary (1 sentence each).
+Prefer lower predictedBusyScore, stronger amenity match, and high overall score.
 
-Items JSON:\n${JSON.stringify(
+Candidate spots JSON:\n${JSON.stringify(
         input.items.map((item) => ({
           spotId: item.spotId,
           title: sanitizePromptText(item.title, PROMPT_TEXT_MAX_CHARS),
           score: item.score,
+          predictedBusyScore: item.predictedBusyScore,
           matchedAmenities: sanitizePromptList(item.matchedAmenities),
           missingAmenities: sanitizePromptList(item.missingAmenities),
           bestWindow: item.bestWindows[0],
@@ -354,23 +366,49 @@ Items JSON:\n${JSON.stringify(
       temperature: 0.3,
     });
 
+    const candidateIds = new Set(input.items.map((item) => item.spotId));
+    const selectedSpotIds: string[] = [];
     const mapped = new Map<string, { reason: string; fitSummary: string }>();
+
     for (const row of object.items) {
+      if (!candidateIds.has(row.spotId)) continue;
+      if (selectedSpotIds.includes(row.spotId)) continue;
+
+      selectedSpotIds.push(row.spotId);
       mapped.set(row.spotId, { reason: row.reason, fitSummary: row.fitSummary });
+
+      if (selectedSpotIds.length >= input.maxResults) break;
+    }
+
+    if (selectedSpotIds.length === 0) {
+      return {
+        aiProvider: 'mock',
+        model,
+        fallbackReason: 'invalid_selection',
+        selectedSpotIds: [],
+        map: new Map(),
+      };
     }
 
     return {
       aiProvider: 'openrouter',
       model,
       fallbackReason: null,
+      selectedSpotIds,
       map: mapped,
     };
   } catch (error) {
     console.warn(
-      'POST /api/ai/recommendations AI enhancement failed, using fallback reasons:',
+      'POST /api/ai/recommendations AI selection failed, using fallback ranking:',
       error
     );
-    return { aiProvider: 'mock', model, fallbackReason: 'provider_error', map: new Map() };
+    return {
+      aiProvider: 'mock',
+      model,
+      fallbackReason: 'provider_error',
+      selectedSpotIds: [],
+      map: new Map(),
+    };
   }
 }
 
@@ -660,27 +698,35 @@ export async function POST(request: NextRequest) {
           reason: defaultReason.reason,
         } satisfies RecommendationRow;
       })
-      .sort((a, b) => b.score - a.score)
-      .slice(0, requestData.maxResults);
+      .sort((a, b) => b.score - a.score);
 
-    const aiEnhancement = await maybeEnhanceReasonsWithAi({
-      items: scored,
+    const candidatePool = scored.slice(0, Math.min(MAX_AI_CANDIDATES, scored.length));
+
+    const aiSelection = await maybeSelectRecommendationsWithAi({
+      items: candidatePool,
+      maxResults: requestData.maxResults,
       taskType: requestData.taskType,
       bookingType: requestData.bookingType,
       noisePreference: requestData.noisePreference,
     });
 
-    if (aiEnhancement.fallbackReason) {
+    if (aiSelection.fallbackReason) {
       recordAiRecommendationEvent({
         event: 'fallback_used',
         userId: user.id,
         statusCode: 200,
-        fallbackReason: aiEnhancement.fallbackReason,
+        fallbackReason:
+          aiSelection.fallbackReason === 'invalid_selection'
+            ? 'provider_error'
+            : aiSelection.fallbackReason,
         durationMs: Date.now() - requestStartedAtMs,
       });
     }
 
-    if (aiEnhancement.fallbackReason === 'provider_error') {
+    if (
+      aiSelection.fallbackReason === 'provider_error' ||
+      aiSelection.fallbackReason === 'invalid_selection'
+    ) {
       recordAiRecommendationEvent({
         event: 'provider_error',
         userId: user.id,
@@ -690,8 +736,21 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    const recommendations = scored.map((item) => {
-      const enhanced = aiEnhancement.map.get(item.spotId);
+    const candidateBySpotId = new Map(candidatePool.map((item) => [item.spotId, item]));
+    const selectedByAi = aiSelection.selectedSpotIds
+      .map((spotId) => candidateBySpotId.get(spotId))
+      .filter((item): item is RecommendationRow => Boolean(item));
+
+    const selectedSpotIds = new Set(selectedByAi.map((item) => item.spotId));
+    const baselineRemainder = candidatePool.filter((item) => !selectedSpotIds.has(item.spotId));
+
+    const orderedRecommendations = [...selectedByAi, ...baselineRemainder].slice(
+      0,
+      requestData.maxResults
+    );
+
+    const recommendations = orderedRecommendations.map((item) => {
+      const enhanced = aiSelection.map.get(item.spotId);
       if (!enhanced) return item;
 
       return {
@@ -704,8 +763,8 @@ export async function POST(request: NextRequest) {
     const response: ApiResponse<RecommendationResponse> = {
       data: {
         generatedAt: new Date().toISOString(),
-        aiProvider: aiEnhancement.aiProvider,
-        model: aiEnhancement.model,
+        aiProvider: aiSelection.aiProvider,
+        model: aiSelection.model,
         assumptions: {
           forecastModel: FORECAST_MODEL_VERSION,
           note: 'Busyness and booking probability are deterministic mock estimates for project evaluation.',
@@ -719,7 +778,7 @@ export async function POST(request: NextRequest) {
       event: 'recommendation_success',
       userId: user.id,
       statusCode: 200,
-      aiProvider: aiEnhancement.aiProvider,
+      aiProvider: aiSelection.aiProvider,
       recommendationCount: recommendations.length,
       durationMs: Date.now() - requestStartedAtMs,
     });
