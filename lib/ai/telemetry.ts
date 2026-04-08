@@ -12,7 +12,7 @@ interface AiRecommendationTelemetryEvent {
   userId?: string;
   statusCode?: number;
   aiProvider?: 'openrouter' | 'mock';
-  fallbackReason?: 'missing_api_key' | 'provider_error';
+  fallbackReason?: 'missing_api_key' | 'provider_error' | 'invalid_selection';
   recommendationCount?: number;
   durationMs?: number;
 }

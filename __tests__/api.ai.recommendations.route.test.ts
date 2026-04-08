@@ -233,12 +233,12 @@ describe('app/api/ai/recommendations route', () => {
       object: {
         items: [
           {
-            spotId: '22222222-2222-2222-2222-222222222222',
+            selectionId: 'c1',
             reason: 'Best for collaboration based on amenity fit.',
             fitSummary: 'High capacity and strong group amenity coverage.',
           },
           {
-            spotId: '11111111-1111-1111-1111-111111111111',
+            selectionId: 'c2',
             reason: 'Quiet pod is suitable as a secondary option.',
             fitSummary: 'Lower noise profile with good availability windows.',
           },
@@ -278,6 +278,55 @@ describe('app/api/ai/recommendations route', () => {
     const metrics = getAiRecommendationMetrics();
     expect(metrics.successCount).toBe(1);
     expect(metrics.fallbackCount).toBe(0);
+  });
+
+  it('accepts AI selection when model returns spotId values instead of selectionId aliases', async () => {
+    process.env.OPENROUTER_API_KEY = 'test-key';
+
+    mockGenerateObject.mockResolvedValueOnce({
+      object: {
+        items: [
+          {
+            spotId: '22222222-2222-2222-2222-222222222222',
+            reason: 'Group room should rank first for collaboration.',
+            fitSummary: 'Strong amenity fit for whiteboard and shared table.',
+          },
+          {
+            spotId: '11111111-1111-1111-1111-111111111111',
+            reason: 'Quiet pod remains a solid backup choice.',
+            fitSummary: 'Lower noise and stable availability window.',
+          },
+        ],
+      },
+    });
+
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'user-1', email: 'student@example.com' } },
+      error: null,
+    });
+
+    buildPremiumSpotsMocks();
+
+    const request = new Request('http://localhost/api/ai/recommendations', {
+      method: 'POST',
+      body: JSON.stringify({
+        taskType: 'group project',
+        bookingType: 'group',
+        durationMinutes: 120,
+        noisePreference: 'collaborative',
+        requiredAmenities: ['whiteboard', 'group table'],
+        maxResults: 2,
+      }),
+    }) as unknown as NextRequest;
+
+    const response = await postRecommendations(request);
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.data.aiProvider).toBe('openrouter');
+    expect(body.data.recommendations).toHaveLength(2);
+    expect(body.data.recommendations[0].spotId).toBe('22222222-2222-2222-2222-222222222222');
+    expect(body.data.recommendations[1].spotId).toBe('11111111-1111-1111-1111-111111111111');
   });
 
   it('returns consistent forecast values when preferredStartTime is omitted', async () => {
