@@ -27,6 +27,7 @@ import type { Metadata } from 'next';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
+import { DataTable, type AdminUserTableRow } from '@/components/ui/data-table';
 import type { AppRole } from '@/lib/auth/roles';
 import { isAdminUser } from '@/lib/auth/roles';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -452,6 +453,20 @@ export default async function AdminDashboardPage({ searchParams }: AdminDashboar
   const usersAddedLast30Days = usersAddedLast30DaysResult.count ?? 0;
   const activeSessions = activeSessionsResult.count ?? 0;
 
+  const userTableRows: AdminUserTableRow[] = latestProfiles.map((profile) => {
+    const latestSubscription = latestSubscriptionByUserId.get(profile.id);
+
+    return {
+      id: profile.id,
+      name: profile.full_name ?? 'Unnamed user',
+      email: profile.email ?? 'No email',
+      role: profile.role,
+      plan: latestSubscription?.plan === 'premium' ? 'Premium' : 'Free',
+      joined: formatDate(profile.created_at),
+      isCurrentUser: profile.id === user.id,
+    };
+  });
+
   return (
     <div className="px-4 py-10 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
@@ -533,6 +548,12 @@ export default async function AdminDashboardPage({ searchParams }: AdminDashboar
         <div className="mt-8 rounded-xl border border-border bg-background p-6">
           <h2 className="text-xl font-semibold text-foreground">Users</h2>
           <div className="mt-4">
+            <DataTable
+              tableId="admin-users"
+              rows={userTableRows}
+              emptyLabel="No users found."
+              updateUserRoleAction={updateUserRole}
+            />
             {/* Mobile: card list for readable, no-scroll access on small screens. */}
             <div className="space-y-3 md:hidden">
               {latestProfiles.length === 0 ? (

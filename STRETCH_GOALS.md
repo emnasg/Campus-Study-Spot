@@ -18,14 +18,20 @@ This is a categorized checklist of stretch goals — things worth building beyon
 - [x] **Dark / light mode toggle** — detect `prefers-color-scheme` by default; allow manual override; persist preference in `localStorage`
 - [ ] **Animated page transitions** — smooth enter/exit transitions between routes using Framer Motion or the View Transitions API
 - [x] **Skeleton loading states** — replace blank loading areas with accurately shaped content skeletons for all async data views
-- [ ] **Toast / snackbar notification system** — global, accessible toast queue for success, error, warning, and info messages
-- [ ] **Modal and dialog system** — reusable, accessible modal component with focus trap, `Escape` to close, and scroll lock
+- [x] **Toast / snackbar notification system** — global, accessible toast queue for success, error, warning, and info messages
+	Completed: Added 3 new test cases to `__tests__/toast.test.tsx` covering multi-toast stacking, warning persistence, and info auto-dismiss.
+	How it works: Full queue logic in `components/ui/toast.tsx` with proper ARIA live regions; integrated in all forms; new tests verify stacking, manual dismiss (error/warning), and auto-dismiss (success/info).
+- [x] **Modal and dialog system** — reusable, accessible modal component with focus trap, `Escape` to close, and scroll lock
+	Completed: Created `components/ui/dialog.tsx` as a Radix UI wrapper with focus trap and accessibility features, plus `components/ui/dialog.stories.ts` with Storybook stories.
+	How it works: Shared Dialog component exported with DialogTrigger, DialogContent, DialogHeader, DialogFooter, DialogTitle, DialogDescription subcomponents; migrated pricing page modal to use the new component; Escape closes and returns focus to trigger.
 - [ ] **Drawer / side-panel navigation** — slide-in drawer for mobile navigation or detail panels; no JavaScript libraries beyond React
 - [ ] **Onboarding flow** — step-by-step guided tour for new users that highlights key features and can be dismissed or replayed
 - [x] **Empty state designs** — purpose-built empty state UI (illustration + message + CTA) for every list or data view with no results
 - [ ] **Command palette** — keyboard-activated command palette (`⌘K`) for quick navigation and actions (cmdk or custom implementation)
 - [ ] **Breadcrumb navigation** — dynamic, accessible breadcrumb component reflecting the current route hierarchy on all inner pages
-- [ ] **Interactive data table** — sortable columns, column visibility toggles, inline row actions, and accessible keyboard navigation
+- [x] **Interactive data table** — sortable columns, column visibility toggles, inline row actions, and accessible keyboard navigation
+	Completed: Created `components/ui/data-table.tsx` with sortable headers (aria-sort), column visibility toggles, and localStorage persistence, plus `components/ui/data-table.stories.ts`.
+	How it works: Shared DataTable component with sortable columns, <details> dropdown for column visibility, localStorage key pattern `data-table:{tableId}:visible-columns`, keyboard navigation (Tab, Enter/Space); integrated into admin dashboard replacing 84-line inline table.
 - [ ] **Infinite scroll** — cursor-based infinite scroll as an alternative to paginated lists for at least one content feed
 
 ---

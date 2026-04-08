@@ -16,6 +16,16 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@/components/layout/AuthProvider';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import type { ApiResponse, TicketBundle } from '@/types';
 
 // STUDENT: Update these pricing tiers with your actual plans
@@ -397,35 +407,29 @@ export default function PricingPage() {
           </div>
         )}
 
-        {showPremiumWelcomeModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-            <div
-              className="w-full max-w-md rounded-xl border border-border bg-background p-6 shadow-xl"
-              role="dialog"
-              aria-modal="true"
-              aria-label="Premium welcome"
-            >
-              <h2 className="text-2xl font-bold tracking-tight text-foreground">
-                Welcome to Campus Study Spots Premium!
-              </h2>
-              <p className="mt-3 text-sm text-muted-foreground">
+        <Dialog
+          open={showPremiumWelcomeModal}
+          onOpenChange={(open) => {
+            setShowPremiumWelcomeModal(open);
+            if (!open) {
+              clearCheckoutSuccessParam();
+            }
+          }}
+        >
+          <DialogContent aria-label="Premium welcome">
+            <DialogHeader>
+              <DialogTitle>Welcome to Campus Study Spots Premium!</DialogTitle>
+              <DialogDescription>
                 Your upgrade was successful. You now have access to Premium study spaces.
-              </p>
-              <div className="mt-6 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowPremiumWelcomeModal(false);
-                    clearCheckoutSuccessParam();
-                  }}
-                  className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-                >
-                  Continue
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button>Continue</Button>
+              </DialogClose>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         {/* --- Header --- */}
         <div className="text-center">
