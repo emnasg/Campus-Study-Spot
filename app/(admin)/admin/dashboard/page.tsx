@@ -27,6 +27,7 @@ import type { Metadata } from 'next';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
+import { DataTable, type AdminUserTableRow } from '@/components/ui/data-table';
 import type { AppRole } from '@/lib/auth/roles';
 import { isAdminUser } from '@/lib/auth/roles';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -361,6 +362,20 @@ export default async function AdminDashboardPage() {
   const usersAddedLast30Days = usersAddedLast30DaysResult.count ?? 0;
   const activeSessions = activeSessionsResult.count ?? 0;
 
+  const userTableRows: AdminUserTableRow[] = latestProfiles.map((profile) => {
+    const latestSubscription = latestSubscriptionByUserId.get(profile.id);
+
+    return {
+      id: profile.id,
+      name: profile.full_name ?? 'Unnamed user',
+      email: profile.email ?? 'No email',
+      role: profile.role,
+      plan: latestSubscription?.plan === 'premium' ? 'Premium' : 'Free',
+      joined: formatDate(profile.created_at),
+      isCurrentUser: profile.id === user.id,
+    };
+  });
+
   return (
     <div className="px-4 py-10 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
@@ -428,84 +443,13 @@ export default async function AdminDashboardPage() {
         {/* USER TABLE: Render user list from profiles + subscriptions tables. */}
         <div className="mt-8 rounded-xl border border-border bg-background p-6">
           <h2 className="text-xl font-semibold text-foreground">Users</h2>
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-border">
-                  <th className="pb-3 font-medium text-muted-foreground">Name</th>
-                  <th className="pb-3 font-medium text-muted-foreground">Email</th>
-                  <th className="pb-3 font-medium text-muted-foreground">Role</th>
-                  <th className="pb-3 font-medium text-muted-foreground">Plan</th>
-                  <th className="pb-3 font-medium text-muted-foreground">Joined</th>
-                  <th className="pb-3 font-medium text-muted-foreground">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {latestProfiles.length === 0 ? (
-                  <tr>
-                    <td className="py-4 text-muted-foreground" colSpan={6}>
-                      No users found.
-                    </td>
-                  </tr>
-                ) : (
-                  latestProfiles.map((profile, index) => {
-                    // ROW STATE: Derive row display state from profile and subscription.
-                    const latestSubscription = latestSubscriptionByUserId.get(profile.id);
-                    const planLabel = latestSubscription?.plan === 'premium' ? 'Premium' : 'Free';
-                    const isAdmin = profile.role === 'admin';
-                    const isCurrentUser = profile.id === user.id;
-                    const nextRole: 'admin' | 'user' = isAdmin ? 'user' : 'admin';
-                    const rowClass =
-                      index === latestProfiles.length - 1 ? '' : 'border-b border-border';
-
-                    return (
-                      <tr key={profile.id} className={rowClass}>
-                        <td className="py-3 text-foreground">
-                          {profile.full_name ?? 'Unnamed user'}
-                        </td>
-                        <td className="py-3 text-muted-foreground">
-                          {profile.email ?? 'No email'}
-                        </td>
-                        <td className="py-3">
-                          <span
-                            className={
-                              isAdmin
-                                ? 'rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary'
-                                : 'rounded-full bg-muted px-2 py-1 text-xs font-medium text-muted-foreground'
-                            }
-                          >
-                            {profile.role}
-                          </span>
-                        </td>
-                        <td className="py-3 text-muted-foreground">{planLabel}</td>
-                        <td className="py-3 text-muted-foreground">
-                          {formatDate(profile.created_at)}
-                        </td>
-                        <td className="py-3">
-                          {isCurrentUser ? (
-                            <span className="rounded-full bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
-                              Current user
-                            </span>
-                          ) : (
-                            <form action={updateUserRole}>
-                              {/* FORM PAYLOAD: Hidden fields pass target user and desired role to the server action. */}
-                              <input type="hidden" name="userId" value={profile.id} />
-                              <input type="hidden" name="role" value={nextRole} />
-                              <button
-                                type="submit"
-                                className="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-                              >
-                                {isAdmin ? 'Demote to user' : 'Promote to admin'}
-                              </button>
-                            </form>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
+          <div className="mt-4">
+            <DataTable
+              tableId="admin-users"
+              rows={userTableRows}
+              emptyLabel="No users found."
+              updateUserRoleAction={updateUserRole}
+            />
           </div>
         </div>
       </div>
