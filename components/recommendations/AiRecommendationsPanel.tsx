@@ -563,7 +563,7 @@ export default function AiRecommendationsPanel({
             role="dialog"
             aria-modal="true"
             aria-labelledby="ai-results-title"
-            className="max-h-[88vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-border bg-gradient-to-b from-background to-muted/40 p-4 shadow-2xl shadow-primary/10"
+            className="relative z-10 max-h-[88vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-border bg-gradient-to-b from-background to-muted/40 p-4 shadow-2xl shadow-primary/10"
           >
             <div className="mb-3 flex items-start justify-between gap-3">
               <div>

@@ -220,7 +220,9 @@ This is a categorized checklist of stretch goals — things worth building beyon
 
 ## 18. DevOps & CI/CD
 
-- [ ] **Automated deployment to Vercel** — the `main` branch deploys automatically to production on every merge; staging/preview deployments are created for every open PR
+- [x] **Automated deployment to Vercel** — the `main` branch deploys automatically to production on every merge; staging/preview deployments are created for every open PR
+  - Completed: Added `vercel.json` for project configuration and `.github/workflows/deploy-vercel.yml` for automated CI/CD.
+  - How it works: Every PR against `main` triggers a preview deployment via the `deploy-preview` job; the resulting URL is posted as a PR comment. Every merge to `main` triggers a production deployment via the `deploy-production` job. Both jobs use the Vercel CLI with `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID` GitHub secrets. Full setup instructions are in `docs/deployment-guide.md`.
 - [ ] **Expanded CI pipeline** — add E2E tests (Playwright) and a coverage threshold check to the existing GitHub Actions workflow
 - [ ] **Automated dependency updates** — configure Dependabot (or Renovate) to open PRs for outdated dependencies on a weekly schedule
 - [ ] **Error tracking with Sentry** — integrate Sentry for both client-side and server-side error capture; configure source maps so stack traces reference original TypeScript
