@@ -15,12 +15,36 @@ env:
   VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
 
 jobs:
+  preview-secrets-check:
+    name: Preview Secrets Check
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+
+    steps:
+      - name: Explain skip for fork PRs
+        if: github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          echo "Skipping Vercel preview build for fork PR: repository secrets are not available to pull_request workflows from forks."
+          echo "Use an internal branch PR or a maintainer-triggered trusted run for preview deployments."
+
+      - name: Validate required Vercel secrets
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          test -n "$VERCEL_TOKEN" || (echo "Missing VERCEL_TOKEN secret" && exit 1)
+          test -n "$VERCEL_ORG_ID" || (echo "Missing VERCEL_ORG_ID secret" && exit 1)
+          test -n "$VERCEL_PROJECT_ID" || (echo "Missing VERCEL_PROJECT_ID secret" && exit 1)
+
   # ── Preview deployment ──────────────────────────────────────────────────────
   # Runs on every PR against main. Posts the preview URL as a PR comment.
   deploy-preview:
     name: Deploy Preview
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    needs: preview-secrets-check
     permissions:
       contents: read
       pull-requests: write
@@ -44,10 +68,10 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Pull Vercel preview environment config
-        run: pnpm dlx vercel pull --yes --environment=preview --token=${{ secrets.VERCEL_TOKEN }}
+        run: pnpm dlx vercel pull --yes --environment=preview --debug --token=${{ secrets.VERCEL_TOKEN }}
 
       - name: Build (preview)
-        run: pnpm dlx vercel build --token=${{ secrets.VERCEL_TOKEN }}
+        run: pnpm dlx vercel build --debug --token=${{ secrets.VERCEL_TOKEN }}
 
       - name: Deploy to Vercel preview
         id: deploy
@@ -125,10 +149,10 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Pull Vercel production environment config
-        run: pnpm dlx vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+        run: pnpm dlx vercel pull --yes --environment=production --debug --token=${{ secrets.VERCEL_TOKEN }}
 
       - name: Build (production)
-        run: pnpm dlx vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+        run: pnpm dlx vercel build --prod --debug --token=${{ secrets.VERCEL_TOKEN }}
 
       - name: Deploy to Vercel production
         run: pnpm dlx vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
