@@ -16,12 +16,14 @@ export default async function MyBookingsPage({
 
   return (
     <section aria-labelledby="my-bookings-heading">
-      <h1 id="my-bookings-heading" className="text-3xl font-bold tracking-tight text-foreground">
-        My Bookings
-      </h1>
-      <p className="mt-2 text-muted-foreground">
-        Track your active and upcoming bookings, including pending approval group sessions.
-      </p>
+      <div className="section-shell-soft px-5 py-5 sm:px-6">
+        <h1 id="my-bookings-heading" className="text-3xl font-bold tracking-tight text-foreground">
+          My Bookings
+        </h1>
+        <p className="mt-2 text-muted-foreground">
+          Track your active and upcoming bookings, including pending approval group sessions.
+        </p>
+      </div>
 
       <div className="mt-8">
         <MyBookingsClient selectedSpotId={selectedSpotId} />

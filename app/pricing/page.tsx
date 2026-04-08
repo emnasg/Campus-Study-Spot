@@ -432,7 +432,7 @@ export default function PricingPage() {
         </Dialog>
 
         {/* --- Header --- */}
-        <div className="text-center">
+        <div className="section-shell-soft px-6 py-8 text-center sm:px-10">
           <h1 className="text-4xl font-bold tracking-tight text-foreground sm:text-5xl">
             Simple, transparent pricing
           </h1>
@@ -443,96 +443,101 @@ export default function PricingPage() {
         </div>
 
         {/* --- Pricing Cards --- */}
-        <div className="mt-16 grid grid-cols-1 gap-8 md:grid-cols-2">
-          {tiers.map((tier) => (
-            <div
-              key={tier.name}
-              className={`rounded-xl border p-8 ${
-                tier.highlighted
-                  ? 'border-primary bg-primary/5 shadow-lg'
-                  : 'border-border bg-background'
-              }`}
-            >
-              {tier.highlighted && (
-                <span className="mb-4 inline-block rounded-full bg-primary px-3 py-1 text-xs font-medium text-primary-foreground">
-                  Most Popular
-                </span>
-              )}
-              <h3 className="text-xl font-semibold text-foreground">{tier.name}</h3>
-              <p className="mt-2 text-sm text-muted-foreground">{tier.description}</p>
+        <div className="section-shell mt-10 p-6 sm:p-8">
+          <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
+            {tiers.map((tier) => (
+              <div
+                key={tier.name}
+                className={`rounded-xl border p-8 ${
+                  tier.highlighted
+                    ? 'border-primary bg-primary/5 shadow-lg'
+                    : 'border-border bg-surface'
+                }`}
+              >
+                {tier.highlighted && (
+                  <span className="mb-4 inline-block rounded-full bg-primary px-3 py-1 text-xs font-medium text-primary-foreground">
+                    Most Popular
+                  </span>
+                )}
+                <h3 className="text-xl font-semibold text-foreground">{tier.name}</h3>
+                <p className="mt-2 text-sm text-muted-foreground">{tier.description}</p>
 
-              <div className="mt-6">
-                <span className="text-4xl font-bold text-foreground">{tier.price}</span>
-                <span className="text-muted-foreground">{tier.period}</span>
-              </div>
+                <div className="mt-6">
+                  <span className="text-4xl font-bold text-foreground">{tier.price}</span>
+                  <span className="text-muted-foreground">{tier.period}</span>
+                </div>
 
-              <ul className="mt-8 space-y-3">
-                {tier.features.map((feature, index) => (
-                  <li key={index} className="flex items-start gap-3 text-sm text-muted-foreground">
-                    <svg
-                      className="mt-0.5 h-5 w-5 shrink-0 text-primary"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      strokeWidth={2}
-                      stroke="currentColor"
+                <ul className="mt-8 space-y-3">
+                  {tier.features.map((feature, index) => (
+                    <li
+                      key={index}
+                      className="flex items-start gap-3 text-sm text-muted-foreground"
                     >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M4.5 12.75l6 6 9-13.5"
-                      />
-                    </svg>
-                    {feature}
-                  </li>
-                ))}
-              </ul>
+                      <svg
+                        className="mt-0.5 h-5 w-5 shrink-0 text-primary"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        strokeWidth={2}
+                        stroke="currentColor"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M4.5 12.75l6 6 9-13.5"
+                        />
+                      </svg>
+                      {feature}
+                    </li>
+                  ))}
+                </ul>
 
-              {/* STUDENT: Wire this button to your payment processing.
+                {/* STUDENT: Wire this button to your payment processing.
                   See /docs/payments.md for Stripe integration guidance. */}
-              {tier.name === 'Free' ? (
-                <button
-                  type="button"
-                  onClick={freeLoading || isFree || isPremium ? undefined : handleFree}
-                  disabled={isFree || isPremium}
-                  className={`mt-8 block w-full rounded-lg px-4 py-3 text-center text-sm font-medium transition-colors ${
-                    isFree || isPremium
-                      ? 'bg-muted text-muted-foreground cursor-not-allowed opacity-60'
-                      : 'bg-primary text-primary-foreground hover:bg-primary/90 ' +
-                        (freeLoading ? 'opacity-50 pointer-events-none' : '')
-                  }`}
-                  aria-disabled={freeLoading || isFree || isPremium}
-                  tabIndex={freeLoading || isFree || isPremium ? -1 : 0}
-                >
-                  {freeLoading
-                    ? 'Processing...'
-                    : isPremium
-                      ? 'You are currently on Premium'
-                      : isFree
-                        ? 'Enjoy your free subscription!'
-                        : tier.cta}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={upgradeLoading || isPremium ? undefined : handleUpgrade}
-                  disabled={isPremium}
-                  className={`mt-8 block w-full rounded-lg px-4 py-3 text-center text-sm font-medium transition-colors ${
-                    isPremium
-                      ? 'bg-muted text-muted-foreground cursor-not-allowed opacity-60'
-                      : 'bg-primary text-primary-foreground hover:bg-primary/90'
-                  } ${upgradeLoading ? 'opacity-50 pointer-events-none' : ''}`}
-                  aria-disabled={upgradeLoading || isPremium}
-                  tabIndex={upgradeLoading || isPremium ? -1 : 0}
-                >
-                  {upgradeLoading ? 'Redirecting...' : isPremium ? 'Premium is active' : tier.cta}
-                </button>
-              )}
-            </div>
-          ))}
+                {tier.name === 'Free' ? (
+                  <button
+                    type="button"
+                    onClick={freeLoading || isFree || isPremium ? undefined : handleFree}
+                    disabled={isFree || isPremium}
+                    className={`mt-8 block w-full rounded-lg px-4 py-3 text-center text-sm font-medium transition-colors ${
+                      isFree || isPremium
+                        ? 'bg-muted text-muted-foreground cursor-not-allowed opacity-60'
+                        : 'bg-primary text-primary-foreground hover:bg-primary/90 ' +
+                          (freeLoading ? 'opacity-50 pointer-events-none' : '')
+                    }`}
+                    aria-disabled={freeLoading || isFree || isPremium}
+                    tabIndex={freeLoading || isFree || isPremium ? -1 : 0}
+                  >
+                    {freeLoading
+                      ? 'Processing...'
+                      : isPremium
+                        ? 'You are currently on Premium'
+                        : isFree
+                          ? 'Enjoy your free subscription!'
+                          : tier.cta}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={upgradeLoading || isPremium ? undefined : handleUpgrade}
+                    disabled={isPremium}
+                    className={`mt-8 block w-full rounded-lg px-4 py-3 text-center text-sm font-medium transition-colors ${
+                      isPremium
+                        ? 'bg-muted text-muted-foreground cursor-not-allowed opacity-60'
+                        : 'bg-primary text-primary-foreground hover:bg-primary/90'
+                    } ${upgradeLoading ? 'opacity-50 pointer-events-none' : ''}`}
+                    aria-disabled={upgradeLoading || isPremium}
+                    tabIndex={upgradeLoading || isPremium ? -1 : 0}
+                  >
+                    {upgradeLoading ? 'Redirecting...' : isPremium ? 'Premium is active' : tier.cta}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
 
         {/* --- Extension Tickets Section --- */}
-        <div className="mt-20 rounded-xl border border-border bg-muted/30 p-8 sm:p-12">
+        <div className="section-shell-soft mt-10 p-8 sm:p-12">
           <h2 className="text-2xl font-bold tracking-tight text-foreground">Extension Tickets</h2>
           <p className="mt-4 text-lg text-muted-foreground">
             In addition to your plan, you can extend any eligible booking using extension tickets.

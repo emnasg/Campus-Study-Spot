@@ -13,12 +13,14 @@ import Link from 'next/link';
 
 export default function Footer() {
   return (
-    <footer className="border-t border-border bg-muted/50">
+    <footer className="border-t border-border bg-muted/60">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-8 md:grid-cols-4">
           {/* --- Brand --- */}
           <div className="col-span-1 md:col-span-1">
-            <h3 className="text-lg font-semibold text-foreground">Campus Study Spot Finder</h3>
+            <h3 className="text-lg font-semibold tracking-tight text-foreground">
+              Campus Study Spot Finder
+            </h3>
             <p className="mt-2 text-sm text-muted-foreground">
               Find the best study spots on campus with ease and convenience.
             </p>
@@ -26,7 +28,7 @@ export default function Footer() {
 
           {/* --- Product Links --- */}
           <div>
-            <h4 className="text-sm font-semibold text-foreground">Product</h4>
+            <h4 className="text-sm font-semibold tracking-tight text-foreground">Product</h4>
             <ul className="mt-4 space-y-2">
               <li>
                 <Link
@@ -57,7 +59,7 @@ export default function Footer() {
 
           {/* --- Resources Links --- */}
           <div>
-            <h4 className="text-sm font-semibold text-foreground">Resources</h4>
+            <h4 className="text-sm font-semibold tracking-tight text-foreground">Resources</h4>
             <ul className="mt-4 space-y-2">
               <li>
                 <Link
@@ -88,7 +90,7 @@ export default function Footer() {
 
           {/* --- Social / Legal --- */}
           <div>
-            <h4 className="text-sm font-semibold text-foreground">Connect</h4>
+            <h4 className="text-sm font-semibold tracking-tight text-foreground">Connect</h4>
             <ul className="mt-4 space-y-2">
               {/* STUDENT: Replace these placeholder URLs with your actual social media URLs */}
               <li>
@@ -126,7 +128,7 @@ export default function Footer() {
         </div>
 
         {/* --- Bottom Bar --- */}
-        <div className="mt-12 border-t border-border pt-8 text-center">
+        <div className="mt-12 border-t border-border/80 pt-8">
           <p className="text-sm text-muted-foreground">
             &copy; {new Date().getFullYear()} Campus Study Spot Finder. All rights reserved.
           </p>

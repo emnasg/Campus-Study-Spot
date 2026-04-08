@@ -78,15 +78,17 @@ export default function PlanAndTicketsClient(): React.ReactElement {
 
   return (
     <section aria-labelledby="plan-and-tickets-heading">
-      <h1
-        id="plan-and-tickets-heading"
-        className="text-3xl font-bold tracking-tight text-foreground"
-      >
-        Plan And Tickets
-      </h1>
-      <p className="mt-2 text-muted-foreground">
-        View your current plan, ticket balance, and extension limits before booking changes.
-      </p>
+      <div className="section-shell-soft px-5 py-5 sm:px-6">
+        <h1
+          id="plan-and-tickets-heading"
+          className="text-3xl font-bold tracking-tight text-foreground"
+        >
+          Plan And Tickets
+        </h1>
+        <p className="mt-2 text-muted-foreground">
+          View your current plan, ticket balance, and extension limits before booking changes.
+        </p>
+      </div>
 
       {notice && (
         <p className="mt-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">
@@ -95,7 +97,7 @@ export default function PlanAndTicketsClient(): React.ReactElement {
       )}
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2">
-        <article className="rounded-xl border border-border bg-background p-6">
+        <article className="section-shell p-6">
           <h2 className="text-lg font-semibold text-foreground">Current Plan</h2>
           <p className="mt-2 text-sm text-muted-foreground">
             {plan === 'premium' ? 'Premium plan' : 'Free plan'}
@@ -107,13 +109,13 @@ export default function PlanAndTicketsClient(): React.ReactElement {
           </p>
         </article>
 
-        <article className="rounded-xl border border-border bg-background p-6">
+        <article className="section-shell p-6">
           <h2 className="text-lg font-semibold text-foreground">Tickets Available</h2>
           <p className="mt-2 text-sm text-muted-foreground">{ticketsRemaining} tickets</p>
         </article>
       </div>
 
-      <div className="mt-8 rounded-xl border border-border bg-background p-6">
+      <div className="section-shell mt-8 p-6">
         <h2 className="text-lg font-semibold text-foreground">Buy Ticket Bundles</h2>
         <p className="mt-2 text-sm text-muted-foreground">
           Both Free and Premium students can purchase ticket bundles.
@@ -121,7 +123,7 @@ export default function PlanAndTicketsClient(): React.ReactElement {
 
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           {bundles.map((bundle) => (
-            <article key={bundle.id} className="rounded-lg border border-border bg-muted/20 p-4">
+            <article key={bundle.id} className="section-shell-soft p-4">
               <h3 className="font-medium text-foreground">
                 {formatBundleLabel(bundle.bundleName)}
               </h3>
