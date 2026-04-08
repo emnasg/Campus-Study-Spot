@@ -55,7 +55,7 @@ export default async function StudentDashboardLayout({
 
   return (
     <div className="px-4 py-8 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-7xl">{children}</div>
+      <div className="mx-auto max-w-7xl section-shell p-4 sm:p-6">{children}</div>
     </div>
   );
 }

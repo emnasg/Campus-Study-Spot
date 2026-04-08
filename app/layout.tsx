@@ -54,7 +54,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={inter.variable}>
-      <body>
+      <body className="antialiased">
         <ToastProvider>
           <AuthProvider>
             <ThemeToggle /> {/* Renders toggle globally on all pages */}

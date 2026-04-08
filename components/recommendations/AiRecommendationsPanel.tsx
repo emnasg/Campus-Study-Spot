@@ -382,7 +382,7 @@ export default function AiRecommendationsPanel({
           className="fixed bottom-36 right-4 z-40 w-[calc(100vw-1.5rem)] md:right-6 md:w-[38rem]"
           aria-label="AI assistant dock"
         >
-          <Card className="max-h-[72vh] overflow-y-auto border-border/80 bg-gradient-to-br from-background via-background to-muted/50 shadow-2xl shadow-primary/20">
+          <Card className="ai-gradient-shell max-h-[72vh] overflow-y-auto shadow-2xl shadow-primary/20">
             <CardHeader>
               <CardTitle>Tell AI what matters for this session</CardTitle>
               <CardDescription>
@@ -563,7 +563,7 @@ export default function AiRecommendationsPanel({
             role="dialog"
             aria-modal="true"
             aria-labelledby="ai-results-title"
-            className="relative z-10 max-h-[88vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-border bg-gradient-to-b from-background to-muted/40 p-4 shadow-2xl shadow-primary/10"
+            className="ai-gradient-shell relative z-10 max-h-[88vh] w-full max-w-4xl overflow-y-auto rounded-2xl p-4 shadow-2xl shadow-primary/10"
           >
             <div className="mb-3 flex items-start justify-between gap-3">
               <div>
@@ -649,7 +649,7 @@ export default function AiRecommendationsPanel({
                       </div>
 
                       {topWindow && (
-                        <div className="rounded-md border border-border p-2">
+                        <div className="ai-gradient-panel rounded-md border border-border p-2">
                           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                             Best window
                           </p>

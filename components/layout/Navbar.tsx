@@ -174,7 +174,7 @@ export default function Navbar() {
 
   return (
     <>
-      <nav className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur">
+      <nav className="sticky top-0 z-50 border-b border-border bg-background/90 backdrop-blur-md">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex h-16 items-center justify-between">
             {/* --- Logo --- */}
@@ -228,7 +228,7 @@ export default function Navbar() {
                   key={`${link.label}-${link.href}`}
                   href={link.href}
                   onClick={(event) => handleNavClick(event, link)}
-                  className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+                  className="rounded-md px-2 py-1 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 >
                   {link.label}
                 </Link>
@@ -246,7 +246,7 @@ export default function Navbar() {
                     <button
                       type="button"
                       onClick={() => router.push('/pricing')}
-                      className="rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                      className="rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition-colors hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                     >
                       Upgrade to Premium
                     </button>
@@ -254,7 +254,7 @@ export default function Navbar() {
                   {adminPostSpotLink && (
                     <Link
                       href={adminPostSpotLink.href}
-                      className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                      className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                     >
                       {adminPostSpotLink.label}
                     </Link>
@@ -271,7 +271,7 @@ export default function Navbar() {
                   </Link>
                   <Link
                     href="/signup"
-                    className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+                    className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:brightness-110"
                   >
                     Sign up
                   </Link>
@@ -282,7 +282,7 @@ export default function Navbar() {
             {/* --- Mobile Menu Button --- */}
             <button
               type="button"
-              className="inline-flex items-center justify-center rounded-md p-2 text-muted-foreground hover:text-foreground md:hidden"
+              className="inline-flex items-center justify-center rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground md:hidden"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               aria-expanded={mobileMenuOpen}
               aria-label="Toggle navigation menu"
@@ -343,7 +343,7 @@ export default function Navbar() {
                     {showUpgradeCta && (
                       <button
                         type="button"
-                        className="mx-3 rounded-lg bg-primary px-4 py-2 text-center text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+                        className="mx-3 rounded-lg bg-primary px-4 py-2 text-center text-sm font-medium text-primary-foreground transition-colors hover:brightness-110"
                         onClick={() => {
                           setMobileMenuOpen(false);
                           router.push('/pricing');
@@ -391,7 +391,7 @@ export default function Navbar() {
                     </Link>
                     <Link
                       href="/signup"
-                      className="mx-3 rounded-lg bg-primary px-4 py-2 text-center text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+                      className="mx-3 rounded-lg bg-primary px-4 py-2 text-center text-sm font-medium text-primary-foreground transition-colors hover:brightness-110"
                       onClick={() => setMobileMenuOpen(false)}
                     >
                       Sign up

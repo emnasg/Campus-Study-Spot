@@ -16,17 +16,18 @@
 /* These CSS custom properties define your app's color palette.
    Change these to match your project's brand. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-  --primary: #004780;
+  --background: #e6edf6;
+  --surface: #ffffff;
+  --foreground: #122035;
+  --primary: #0a5fb2;
   --primary-foreground: #ffffff;
-  --muted: #f5f5f5;
-  --muted-foreground: #737373;
-  --border: #e5e5e5;
-  --skeleton: #e5e5e5;
+  --muted: #ccd9e8;
+  --muted-foreground: #344b66;
+  --border: #aebed1;
+  --skeleton: #c0d0e1;
   --success: #0f7b49;
   --warning: #b85c00;
-  --info: #005ba4;
+  --info: #005faf;
   --destructive: #b42318;
 }
 
@@ -35,6 +36,7 @@
    After defining a color here, you can use it as: bg-primary, text-muted, etc. */
 @theme inline {
   --color-background: var(--background);
+  --color-surface: var(--surface);
   --color-foreground: var(--foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
@@ -69,23 +71,41 @@
 /* Active manual-toggle dark mode (uses same values as the block above) */
 :root[data-theme='dark'] {
   /* Applies when JS sets data-theme="dark" on <html>. */
-  --background: #0a0a0a; /* Dark background token. */
-  --foreground: #ededed; /* Dark foreground/text token. */
-  --primary: #005ba4; /* Dark mode primary brand token. */
+  --background: #050505; /* Dark background token. */
+  --surface: #151515;
+  --foreground: #f2f4f7; /* Dark foreground/text token. */
+  --primary: #3d90dc; /* Dark mode primary brand token. */
   --primary-foreground: #ffffff; /* Text color on primary surfaces. */
-  --muted: #262626; /* Muted background token for cards/controls. */
-  --muted-foreground: #a3a3a3; /* Muted text token. */
-  --border: #404040; /* Border token for dark UI. */
-  --skeleton: #404040; /* Skeleton token for loading surfaces. */
-  --success: #2db36f; /* Success token for confirmations. */
-  --warning: #f0a340; /* Warning token for access or caution states. */
-  --info: #5fb1ff; /* Informational token for redirects and guidance. */
-  --destructive: #ff6b5e; /* Error token for destructive and failure states. */
+  --muted: #202020; /* Muted background token for cards/controls. */
+  --muted-foreground: #b6bec8; /* Muted text token. */
+  --border: #3a3a3a; /* Border token for dark UI. */
+  --skeleton: #343434; /* Skeleton token for loading surfaces. */
+  --success: #34bb79; /* Success token for confirmations. */
+  --warning: #f3a33c; /* Warning token for access or caution states. */
+  --info: #63b5ff; /* Informational token for redirects and guidance. */
+  --destructive: #ff786b; /* Error token for destructive and failure states. */
 }
 
 body {
   /* Base page styles. */
-  background: var(--background); /* Uses theme background token. */
+  background:
+    radial-gradient(
+      circle at 0% 0%,
+      color-mix(in srgb, var(--primary) 24%, transparent) 0%,
+      transparent 36%
+    ),
+    radial-gradient(
+      circle at 100% 8%,
+      color-mix(in srgb, var(--info) 16%, transparent) 0%,
+      transparent 30%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--surface) 10%, transparent) 0%,
+      transparent 22%,
+      color-mix(in srgb, var(--muted) 8%, transparent) 100%
+    ),
+    var(--background); /* Uses theme background token. */
   color: var(--foreground); /* Uses theme foreground token. */
   font-family: var(--font-sans), Arial, Helvetica, sans-serif;
   font-feature-settings: 'cv11' 1;
@@ -107,7 +127,69 @@ h3 {
   border: 1px solid var(--border); /* Theme-aware border. */
   background: var(--muted); /* Theme-aware button background. */
   color: var(--foreground); /* Theme-aware button text color. */
-  border-radius: 10px; /* Rounded corners. */
+  border-radius: 999px; /* Rounded corners. */
   padding: 0.5rem 0.75rem; /* Button spacing. */
   cursor: pointer; /* Pointer cursor on hover. */
+  box-shadow: 0 8px 18px color-mix(in srgb, var(--foreground) 12%, transparent);
+}
+
+.theme-toggle:hover {
+  border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
+}
+
+.section-shell {
+  border: 1px solid color-mix(in srgb, var(--border) 96%, transparent);
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--surface) 100%, transparent),
+    color-mix(in srgb, var(--surface) 92%, var(--muted))
+  );
+  border-radius: 0.85rem;
+  box-shadow:
+    0 1px 0 color-mix(in srgb, var(--surface) 60%, transparent) inset,
+    0 14px 26px -20px color-mix(in srgb, var(--foreground) 40%, transparent);
+}
+
+.section-shell-soft {
+  border: 1px solid color-mix(in srgb, var(--border) 92%, transparent);
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--muted) 66%, var(--surface)),
+    color-mix(in srgb, var(--muted) 54%, var(--surface))
+  );
+  border-radius: 0.85rem;
+}
+
+.ai-gradient-shell {
+  border: 1px solid color-mix(in srgb, var(--border) 96%, transparent);
+  background:
+    radial-gradient(
+      circle at 0% 0%,
+      color-mix(in srgb, var(--primary) 18%, transparent) 0%,
+      transparent 34%
+    ),
+    radial-gradient(
+      circle at 100% 10%,
+      color-mix(in srgb, var(--info) 12%, transparent) 0%,
+      transparent 28%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--surface) 100%, transparent) 0%,
+      color-mix(in srgb, var(--surface) 92%, var(--muted)) 100%
+    );
+}
+
+.ai-gradient-panel {
+  background:
+    radial-gradient(
+      circle at 0% 0%,
+      color-mix(in srgb, var(--primary) 14%, transparent) 0%,
+      transparent 28%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--surface) 98%, transparent) 0%,
+      color-mix(in srgb, var(--muted) 34%, var(--surface)) 100%
+    );
 }

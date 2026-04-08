@@ -15,6 +15,14 @@
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Cormorant_Garamond } from 'next/font/google';
+
+const heroDisplay = Cormorant_Garamond({
+  subsets: ['latin'],
+  weight: ['500', '600'],
+  style: ['italic'],
+  display: 'swap',
+});
 
 export const metadata: Metadata = {
   title: 'Campus Study Spot Finder — Find the perfect study spot on campus',
@@ -28,7 +36,12 @@ export default function HomePage() {
       {/* ===== HERO SECTION ===== */}
       <section className="px-4 py-20 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-4xl text-center">
-          <h1 className="text-4xl font-bold tracking-tight text-foreground sm:text-5xl lg:text-6xl">
+          <p
+            className={`${heroDisplay.className} text-4xl font-medium tracking-normal text-primary/85 sm:text-5xl lg:text-[4.25rem]`}
+          >
+            Campus Study Spots
+          </p>
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-foreground sm:text-4xl lg:text-5xl">
             Find and reserve study spaces without guesswork
           </h1>
           <p className="mt-6 text-lg text-muted-foreground sm:text-xl">

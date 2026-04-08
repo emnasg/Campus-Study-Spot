@@ -8,14 +8,16 @@ export const metadata: Metadata = {
 export default function BookingHistoryPage(): React.ReactElement {
   return (
     <section aria-labelledby="booking-history-heading">
-      <h1 id="booking-history-heading" className="text-3xl font-bold text-foreground">
-        Booking History
-      </h1>
-      <p className="mt-2 text-muted-foreground">
-        See your completed and canceled sessions with clear status details.
-      </p>
+      <div className="section-shell-soft px-5 py-5 sm:px-6">
+        <h1 id="booking-history-heading" className="text-3xl font-bold text-foreground">
+          Booking History
+        </h1>
+        <p className="mt-2 text-muted-foreground">
+          See your completed and canceled sessions with clear status details.
+        </p>
+      </div>
 
-      <div className="mt-8 rounded-xl border border-border bg-background p-6">
+      <div className="section-shell mt-8 p-6">
         <p className="text-sm text-muted-foreground">
           No history yet. Your completed bookings will appear here.
         </p>
