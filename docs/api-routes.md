@@ -274,6 +274,16 @@ interface ApiError {
 - **Solo**: `status` is set to `reserved` immediately.
 - **Group**: `status` is set to `pending_approval`; `captainId` is set to the creating student's ID. The booking finalises once at least one invited member approves.
 
+**Availability rules:**
+- The spot must exist and be in `available` status.
+- The requested time range must not overlap any existing `pending_approval`, `reserved`, or `in_use` booking on the same spot.
+
+**Common booking route error statuses:**
+- `401` unauthenticated
+- `403` blocked by row-level policy
+- `404` spot not found
+- `409` spot unavailable or overlapping booking window
+
 ### Subscriptions
 
 | Method | Path | Auth | Description |
