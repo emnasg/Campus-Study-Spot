@@ -1,5 +1,8 @@
 import type { StorybookConfig } from '@storybook/nextjs-vite';
 
+const shouldEnableChromatic =
+  process.env.CHROMATIC === 'true' || Boolean(process.env.CHROMATIC_PROJECT_TOKEN);
+
 const config: StorybookConfig = {
   stories: [
     '../stories/**/*.mdx',
@@ -8,7 +11,7 @@ const config: StorybookConfig = {
     '../components/**/*.stories.@(js|jsx|mjs|ts|tsx)',
   ],
   addons: [
-    '@chromatic-com/storybook',
+    ...(shouldEnableChromatic ? ['@chromatic-com/storybook'] : []),
     '@storybook/addon-vitest',
     '@storybook/addon-a11y',
     '@storybook/addon-docs',

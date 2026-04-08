@@ -286,7 +286,7 @@ Students start on the Free plan by default. No subscription row means free-plan 
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| `POST` | `/api/ai/recommendations` | **Premium Student** | Returns ranked study spot recommendations with deterministic mock busyness windows and amenity-fit scoring. |
+| `POST` | `/api/ai/recommendations` | **Premium Student** | Returns ranked study spot recommendations with deterministic mock busyness windows and amenity-fit scoring. Includes per-user rate limits and reliability telemetry events. |
 
 **POST `/api/ai/recommendations` request body:**
 
@@ -305,6 +305,22 @@ Students start on the Free plan by default. No subscription row means free-plan 
 
 **Amenity matching:** The endpoint normalizes amenity and restriction tokens by converting hyphens, underscores, and multiple spaces to single spaces and lowercasing. For example, `"power-outlets"`, `"power_outlets"`, and `"power outlets"` are all treated equivalently.
 
+**Abuse and safety guardrails:**
+- Input validation enforces tight bounds on task type, duration, result count, and array lengths.
+- `requiredAmenities[]` and `avoidRestrictions[]` are capped at 15 items; each item is capped at 40 chars.
+- Prompt inputs are sanitized before model enhancement (disallowed characters stripped, whitespace collapsed, length-capped tokens only).
+
+**Rate limit policy:**
+- Per-user request throttling is enforced server-side.
+- Defaults: `10` requests per `60` seconds.
+- Configurable with `AI_RECOMMENDATIONS_RATE_LIMIT_MAX_REQUESTS` and `AI_RECOMMENDATIONS_RATE_LIMIT_WINDOW_SECONDS`.
+- On exceed, endpoint returns `429 Too Many Requests` with `Retry-After` and `X-RateLimit-*` headers.
+
+**Reliability logs and metrics:**
+- Structured telemetry events are emitted for: `premium_denied`, `provider_error`, `fallback_used`, `recommendation_success`, and `rate_limited`.
+- In-memory counters track usage volume, fallback rate, and response health buckets (2xx/4xx/5xx).
+- Source: `lib/ai/telemetry.ts`.
+
 **Response highlights:**
 - `aiProvider`: `openrouter` when model enhancement succeeds, otherwise `mock`
 - `assumptions.forecastModel`: `deterministic-mock-v1`
@@ -314,6 +330,11 @@ Students start on the Free plan by default. No subscription row means free-plan 
   - `bestWindows[]` time-window suggestions
   - `matchedAmenities[]` and `missingAmenities[]`
   - `reason` and `fitSummary`
+
+**Common AI route error statuses:**
+- `401` unauthenticated
+- `403` authenticated but not premium
+- `429` rate-limited (includes `Retry-After`, `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset` headers)
 
 **Deterministic mock forecast constants (QA reference):**
 - Source of truth: `lib/ai/mock-forecast.ts`

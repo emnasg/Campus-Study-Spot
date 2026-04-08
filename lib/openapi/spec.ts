@@ -378,6 +378,8 @@ export const openApiSpec = {
         properties: {
           taskType: {
             type: 'string',
+            minLength: 1,
+            maxLength: 80,
           },
           bookingType: {
             type: 'string',
@@ -398,14 +400,20 @@ export const openApiSpec = {
           },
           requiredAmenities: {
             type: 'array',
+            maxItems: 15,
             items: {
               type: 'string',
+              minLength: 1,
+              maxLength: 40,
             },
           },
           avoidRestrictions: {
             type: 'array',
+            maxItems: 15,
             items: {
               type: 'string',
+              minLength: 1,
+              maxLength: 40,
             },
           },
           maxResults: {
@@ -974,7 +982,7 @@ export const openApiSpec = {
         tags: ['AI'],
         summary: 'Generate premium AI spot recommendations',
         description:
-          'Returns ranked spot recommendations for premium students with deterministic mock busyness windows and amenity-fit scoring.',
+          'Returns ranked spot recommendations for premium students with deterministic mock busyness windows and amenity-fit scoring. Includes per-user throttling and telemetry-backed fallback tracking.',
         requestBody: {
           required: true,
           content: {
@@ -997,6 +1005,21 @@ export const openApiSpec = {
         responses: {
           '200': {
             description: 'Recommendations generated successfully.',
+            headers: {
+              'X-RateLimit-Limit': {
+                description:
+                  'Maximum number of AI requests allowed in the current rate-limit window.',
+                schema: { type: 'string' },
+              },
+              'X-RateLimit-Remaining': {
+                description: 'Remaining AI requests in the current rate-limit window.',
+                schema: { type: 'string' },
+              },
+              'X-RateLimit-Reset': {
+                description: 'Unix timestamp (seconds) when the current rate-limit window resets.',
+                schema: { type: 'string' },
+              },
+            },
             content: {
               'application/json': {
                 schema: {
@@ -1090,6 +1113,41 @@ export const openApiSpec = {
                   error: 'Forbidden',
                   message: 'Premium plan is required for AI recommendations',
                   statusCode: 403,
+                },
+              },
+            },
+          },
+          '429': {
+            description: 'Rate limit exceeded for the authenticated user.',
+            headers: {
+              'Retry-After': {
+                description: 'Number of seconds to wait before retrying this endpoint.',
+                schema: { type: 'string' },
+              },
+              'X-RateLimit-Limit': {
+                description:
+                  'Maximum number of AI requests allowed in the current rate-limit window.',
+                schema: { type: 'string' },
+              },
+              'X-RateLimit-Remaining': {
+                description:
+                  'Remaining AI requests in the current rate-limit window (always 0 when limited).',
+                schema: { type: 'string' },
+              },
+              'X-RateLimit-Reset': {
+                description: 'Unix timestamp (seconds) when the current rate-limit window resets.',
+                schema: { type: 'string' },
+              },
+            },
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+                example: {
+                  error: 'Too Many Requests',
+                  message: 'Rate limit exceeded for AI recommendations. Please try again shortly.',
+                  statusCode: 429,
                 },
               },
             },

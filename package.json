@@ -50,6 +50,7 @@
     "@chromatic-com/storybook": "^5.1.1",
     "@commitlint/cli": "^20",
     "@commitlint/config-conventional": "^20",
+    "@rolldown/binding-win32-x64-msvc": "1.0.0-rc.12",
     "@storybook/addon-a11y": "^10.3.3",
     "@storybook/addon-docs": "^10.3.3",
     "@storybook/addon-onboarding": "^10.3.3",

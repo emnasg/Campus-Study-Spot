@@ -18,10 +18,14 @@ import {
   FORECAST_STATUS_AVAILABILITY_BOOST,
   FORECAST_WINDOW_CANDIDATE_HOURS,
 } from '@/lib/ai/mock-forecast';
+import { consumeAiRecommendationRateLimit, type AiRateLimitDecision } from '@/lib/ai/rate-limit';
+import { recordAiRecommendationEvent } from '@/lib/ai/telemetry';
 
 const ACTIVE_PREMIUM_STATUSES = new Set(['active', 'trialing']);
 const DEFAULT_MAX_RESULTS = 3;
 const MAX_MAX_RESULTS = 5;
+const PROMPT_TEXT_MAX_CHARS = 80;
+const PROMPT_TOKEN_MAX_CHARS = 32;
 
 const recommendationRequestSchema = z.object({
   taskType: z.string().trim().min(1, 'Task type is required').max(80),
@@ -33,8 +37,8 @@ const recommendationRequestSchema = z.object({
     .max(360, 'Duration cannot exceed 360 minutes'),
   noisePreference: z.enum(['quiet', 'moderate', 'collaborative']),
   preferredStartTime: z.string().datetime().optional(),
-  requiredAmenities: z.array(z.string().trim().min(1)).max(15).default([]),
-  avoidRestrictions: z.array(z.string().trim().min(1)).max(15).default([]),
+  requiredAmenities: z.array(z.string().trim().min(1).max(40)).max(15).default([]),
+  avoidRestrictions: z.array(z.string().trim().min(1).max(40)).max(15).default([]),
   maxResults: z.coerce.number().int().min(1).max(MAX_MAX_RESULTS).default(DEFAULT_MAX_RESULTS),
 });
 
@@ -116,6 +120,37 @@ function normalizeToken(value: string): string {
 
 function normalizeList(values: string[]): string[] {
   return Array.from(new Set(values.map(normalizeToken).filter(Boolean)));
+}
+
+function sanitizePromptText(value: string, maxChars: number): string {
+  return value
+    .replace(/[^\p{L}\p{N}\s\-_,.&()\/+]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxChars);
+}
+
+function sanitizePromptList(
+  values: string[],
+  maxItems = 8,
+  maxCharsPerItem = PROMPT_TOKEN_MAX_CHARS
+): string[] {
+  return normalizeList(values.map((value) => sanitizePromptText(value, maxCharsPerItem))).slice(
+    0,
+    maxItems
+  );
+}
+
+function withRateLimitHeaders(response: NextResponse, decision: AiRateLimitDecision): NextResponse {
+  response.headers.set('X-RateLimit-Limit', String(decision.limit));
+  response.headers.set('X-RateLimit-Remaining', String(decision.remaining));
+  response.headers.set('X-RateLimit-Reset', String(decision.resetAtUnixSeconds));
+
+  if (!decision.allowed) {
+    response.headers.set('Retry-After', String(decision.retryAfterSeconds));
+  }
+
+  return response;
 }
 
 function parseHour(time: string): number {
@@ -275,11 +310,12 @@ async function maybeEnhanceReasonsWithAi(input: {
 }): Promise<{
   aiProvider: RecommendationResponse['aiProvider'];
   model: string | null;
+  fallbackReason: 'missing_api_key' | 'provider_error' | null;
   map: Map<string, { reason: string; fitSummary: string }>;
 }> {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) {
-    return { aiProvider: 'mock', model: null, map: new Map() };
+    return { aiProvider: 'mock', model: null, fallbackReason: 'missing_api_key', map: new Map() };
   }
 
   const model = process.env.OPENROUTER_MODEL ?? 'meta-llama/llama-3.1-8b-instruct:free';
@@ -297,7 +333,7 @@ async function maybeEnhanceReasonsWithAi(input: {
       model: openrouter(model),
       schema: aiReasonSchema,
       prompt: `You are improving recommendation explanations for students.
-Task type: ${input.taskType}
+    Task type: ${sanitizePromptText(input.taskType, PROMPT_TEXT_MAX_CHARS)}
 Booking type: ${input.bookingType}
 Noise preference: ${input.noisePreference}
 
@@ -307,10 +343,10 @@ Use the provided metrics only and keep language plain and direct.
 Items JSON:\n${JSON.stringify(
         input.items.map((item) => ({
           spotId: item.spotId,
-          title: item.title,
+          title: sanitizePromptText(item.title, PROMPT_TEXT_MAX_CHARS),
           score: item.score,
-          matchedAmenities: item.matchedAmenities,
-          missingAmenities: item.missingAmenities,
+          matchedAmenities: sanitizePromptList(item.matchedAmenities),
+          missingAmenities: sanitizePromptList(item.missingAmenities),
           bestWindow: item.bestWindows[0],
           bookingProbability: item.likelyToBeBookedProbability,
         }))
@@ -326,6 +362,7 @@ Items JSON:\n${JSON.stringify(
     return {
       aiProvider: 'openrouter',
       model,
+      fallbackReason: null,
       map: mapped,
     };
   } catch (error) {
@@ -333,11 +370,14 @@ Items JSON:\n${JSON.stringify(
       'POST /api/ai/recommendations AI enhancement failed, using fallback reasons:',
       error
     );
-    return { aiProvider: 'mock', model, map: new Map() };
+    return { aiProvider: 'mock', model, fallbackReason: 'provider_error', map: new Map() };
   }
 }
 
 export async function POST(request: NextRequest) {
+  const requestStartedAtMs = Date.now();
+  let telemetryUserId: string | undefined;
+
   try {
     const supabase = await createClient();
     const {
@@ -346,6 +386,12 @@ export async function POST(request: NextRequest) {
     } = await supabase.auth.getUser();
 
     if (authError || !user) {
+      recordAiRecommendationEvent({
+        event: 'recommendation_error',
+        statusCode: 401,
+        durationMs: Date.now() - requestStartedAtMs,
+      });
+
       const errorResponse: ApiError = {
         error: 'Unauthorized',
         message: 'You must be signed in to access AI recommendations',
@@ -354,28 +400,75 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(errorResponse, { status: 401 });
     }
 
+    telemetryUserId = user.id;
+    recordAiRecommendationEvent({
+      event: 'request_received',
+      userId: user.id,
+    });
+
+    const rateLimitDecision = consumeAiRecommendationRateLimit(user.id);
+    if (!rateLimitDecision.allowed) {
+      recordAiRecommendationEvent({
+        event: 'rate_limited',
+        userId: user.id,
+        statusCode: 429,
+        durationMs: Date.now() - requestStartedAtMs,
+      });
+
+      const errorResponse: ApiError = {
+        error: 'Too Many Requests',
+        message: 'Rate limit exceeded for AI recommendations. Please try again shortly.',
+        statusCode: 429,
+      };
+
+      return withRateLimitHeaders(
+        NextResponse.json(errorResponse, { status: 429 }),
+        rateLimitDecision
+      );
+    }
+
     let body: unknown;
     try {
       body = await request.json();
     } catch {
+      recordAiRecommendationEvent({
+        event: 'recommendation_error',
+        userId: user.id,
+        statusCode: 400,
+        durationMs: Date.now() - requestStartedAtMs,
+      });
+
       const errorResponse: ApiError = {
         error: 'Bad Request',
         message: 'Request body must be valid JSON',
         statusCode: 400,
         fieldErrors: {},
       };
-      return NextResponse.json(errorResponse, { status: 400 });
+      return withRateLimitHeaders(
+        NextResponse.json(errorResponse, { status: 400 }),
+        rateLimitDecision
+      );
     }
 
     const parsed = recommendationRequestSchema.safeParse(body);
     if (!parsed.success) {
+      recordAiRecommendationEvent({
+        event: 'recommendation_error',
+        userId: user.id,
+        statusCode: 400,
+        durationMs: Date.now() - requestStartedAtMs,
+      });
+
       const errorResponse: ApiError = {
         error: 'Bad Request',
         message: 'Validation failed',
         statusCode: 400,
         fieldErrors: parsed.error.flatten().fieldErrors,
       };
-      return NextResponse.json(errorResponse, { status: 400 });
+      return withRateLimitHeaders(
+        NextResponse.json(errorResponse, { status: 400 }),
+        rateLimitDecision
+      );
     }
 
     const { data: subscriptionData, error: subscriptionError } = await supabase
@@ -389,12 +482,22 @@ export async function POST(request: NextRequest) {
     if (subscriptionError) {
       if (isRlsPolicyDenied(subscriptionError)) {
         logRlsPolicyDenied('POST /api/ai/recommendations (subscription lookup)', subscriptionError);
+        recordAiRecommendationEvent({
+          event: 'recommendation_error',
+          userId: user.id,
+          statusCode: 403,
+          durationMs: Date.now() - requestStartedAtMs,
+        });
+
         const errorResponse: ApiError = {
           error: 'Forbidden',
           message: 'Subscription access blocked by policy',
           statusCode: 403,
         };
-        return NextResponse.json(errorResponse, { status: 403 });
+        return withRateLimitHeaders(
+          NextResponse.json(errorResponse, { status: 403 }),
+          rateLimitDecision
+        );
       }
       throw subscriptionError;
     }
@@ -404,12 +507,22 @@ export async function POST(request: NextRequest) {
       subscription?.plan === 'premium' && ACTIVE_PREMIUM_STATUSES.has(subscription.status);
 
     if (!hasPremium) {
+      recordAiRecommendationEvent({
+        event: 'premium_denied',
+        userId: user.id,
+        statusCode: 403,
+        durationMs: Date.now() - requestStartedAtMs,
+      });
+
       const errorResponse: ApiError = {
         error: 'Forbidden',
         message: 'Premium plan is required for AI recommendations',
         statusCode: 403,
       };
-      return NextResponse.json(errorResponse, { status: 403 });
+      return withRateLimitHeaders(
+        NextResponse.json(errorResponse, { status: 403 }),
+        rateLimitDecision
+      );
     }
 
     const { data: spotsData, error: spotsError } = await supabase
@@ -422,12 +535,22 @@ export async function POST(request: NextRequest) {
     if (spotsError) {
       if (isRlsPolicyDenied(spotsError)) {
         logRlsPolicyDenied('POST /api/ai/recommendations (spots lookup)', spotsError);
+        recordAiRecommendationEvent({
+          event: 'recommendation_error',
+          userId: user.id,
+          statusCode: 403,
+          durationMs: Date.now() - requestStartedAtMs,
+        });
+
         const errorResponse: ApiError = {
           error: 'Forbidden',
           message: 'Spots access blocked by policy',
           statusCode: 403,
         };
-        return NextResponse.json(errorResponse, { status: 403 });
+        return withRateLimitHeaders(
+          NextResponse.json(errorResponse, { status: 403 }),
+          rateLimitDecision
+        );
       }
       throw spotsError;
     }
@@ -447,7 +570,16 @@ export async function POST(request: NextRequest) {
         },
         message: 'No recommendations available',
       };
-      return NextResponse.json(response, { status: 200 });
+      recordAiRecommendationEvent({
+        event: 'recommendation_success',
+        userId: user.id,
+        statusCode: 200,
+        aiProvider: 'mock',
+        recommendationCount: 0,
+        durationMs: Date.now() - requestStartedAtMs,
+      });
+
+      return withRateLimitHeaders(NextResponse.json(response, { status: 200 }), rateLimitDecision);
     }
 
     const requestData = parsed.data;
@@ -538,6 +670,26 @@ export async function POST(request: NextRequest) {
       noisePreference: requestData.noisePreference,
     });
 
+    if (aiEnhancement.fallbackReason) {
+      recordAiRecommendationEvent({
+        event: 'fallback_used',
+        userId: user.id,
+        statusCode: 200,
+        fallbackReason: aiEnhancement.fallbackReason,
+        durationMs: Date.now() - requestStartedAtMs,
+      });
+    }
+
+    if (aiEnhancement.fallbackReason === 'provider_error') {
+      recordAiRecommendationEvent({
+        event: 'provider_error',
+        userId: user.id,
+        statusCode: 200,
+        aiProvider: 'mock',
+        durationMs: Date.now() - requestStartedAtMs,
+      });
+    }
+
     const recommendations = scored.map((item) => {
       const enhanced = aiEnhancement.map.get(item.spotId);
       if (!enhanced) return item;
@@ -563,9 +715,25 @@ export async function POST(request: NextRequest) {
       message: 'AI recommendations generated successfully',
     };
 
-    return NextResponse.json(response, { status: 200 });
+    recordAiRecommendationEvent({
+      event: 'recommendation_success',
+      userId: user.id,
+      statusCode: 200,
+      aiProvider: aiEnhancement.aiProvider,
+      recommendationCount: recommendations.length,
+      durationMs: Date.now() - requestStartedAtMs,
+    });
+
+    return withRateLimitHeaders(NextResponse.json(response, { status: 200 }), rateLimitDecision);
   } catch (error) {
     console.error('POST /api/ai/recommendations error:', error);
+
+    recordAiRecommendationEvent({
+      event: 'recommendation_error',
+      userId: telemetryUserId,
+      statusCode: 500,
+      durationMs: Date.now() - requestStartedAtMs,
+    });
 
     const errorResponse: ApiError = {
       error: 'Internal Server Error',
