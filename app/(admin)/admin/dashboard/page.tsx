@@ -96,7 +96,218 @@ export const metadata: Metadata = {
   description: 'Admin-only dashboard for managing the application.',
 };
 
-export default async function AdminDashboardPage() {
+// ROLE MANAGEMENT ACTION: Promote/demote users on the server to prevent client-side tampering.
+async function updateUserRole(formData: FormData) {
+  'use server';
+
+  // INPUT VALIDATION: Validate form payload before any database write.
+  const payloadSchema = z.object({
+    userId: z.string().uuid(),
+    role: z.enum(['admin', 'user']),
+  });
+
+  const parsed = payloadSchema.safeParse({
+    userId: formData.get('userId'),
+    role: formData.get('role'),
+  });
+
+  if (!parsed.success) {
+    redirect('/admin/dashboard?roleUpdate=invalid_request');
+  }
+
+  const actionSupabase = await createClient();
+
+  // AUTH CHECK: Re-check caller identity inside the server action context.
+  const {
+    data: { user: actionUser },
+  } = await actionSupabase.auth.getUser();
+
+  if (!actionUser) {
+    redirect('/admin/dashboard?roleUpdate=auth_required');
+  }
+
+  let actingUserIsAdmin = isAdminUser(actionUser);
+
+  if (!actingUserIsAdmin) {
+    // AUTH FALLBACK: If metadata role is stale, fallback to the caller's profile role.
+    const { data: actingProfile, error: actingProfileError } = await actionSupabase
+      .from('profiles')
+      .select('role')
+      .eq('id', actionUser.id)
+      .maybeSingle();
+
+    if (actingProfileError) {
+      console.error('[admin/dashboard:updateUserRole] Failed to load acting user profile role', {
+        actingUserId: actionUser.id,
+        metadataRole: actionUser.app_metadata?.role,
+        profileError: actingProfileError.message,
+      });
+    }
+
+    actingUserIsAdmin = actingProfile?.role === 'admin';
+  }
+
+  if (!actingUserIsAdmin) {
+    redirect('/admin/dashboard?roleUpdate=not_authorized');
+  }
+
+  // SAFETY CHECK: Prevent accidental self-demotion from the admin dashboard.
+  if (actionUser.id === parsed.data.userId && parsed.data.role === 'user') {
+    redirect('/admin/dashboard?roleUpdate=self_demotion_blocked');
+  }
+
+  // =============================================================================
+  // AUTH ROLE SYNC (SOURCE OF TRUTH FOR GUARDS)
+  // =============================================================================
+  const adminSupabase = createAdminClient();
+  const { data: targetUserResult, error: targetUserError } =
+    await adminSupabase.auth.admin.getUserById(parsed.data.userId);
+
+  if (targetUserError || !targetUserResult.user) {
+    console.error('[admin/dashboard:updateUserRole] Unable to load target user metadata', {
+      actingUserId: actionUser.id,
+      targetUserId: parsed.data.userId,
+      targetUserError: targetUserError?.message ?? 'User not found',
+    });
+    redirect('/admin/dashboard?roleUpdate=target_user_load_failed');
+  }
+
+  const existingAppMetadata =
+    targetUserResult.user.app_metadata && typeof targetUserResult.user.app_metadata === 'object'
+      ? targetUserResult.user.app_metadata
+      : {};
+
+  const previousRoleRaw = existingAppMetadata.role;
+  const previousRole: AppRole | null =
+    previousRoleRaw === 'admin' || previousRoleRaw === 'user' ? previousRoleRaw : null;
+
+  const { error: updateAuthRoleError } = await adminSupabase.auth.admin.updateUserById(
+    parsed.data.userId,
+    {
+      app_metadata: {
+        ...existingAppMetadata,
+        role: parsed.data.role,
+      },
+    }
+  );
+
+  if (updateAuthRoleError) {
+    console.error('[admin/dashboard:updateUserRole] Unable to update auth role', {
+      actingUserId: actionUser.id,
+      targetUserId: parsed.data.userId,
+      requestedRole: parsed.data.role,
+      error: updateAuthRoleError.message,
+    });
+    redirect('/admin/dashboard?roleUpdate=auth_role_update_failed');
+  }
+
+  // PROFILE ROLE SYNC (DASHBOARD DISPLAY CONSISTENCY)
+  const { error: profileRoleSyncError } = await actionSupabase
+    .from('profiles')
+    .update({ role: parsed.data.role })
+    .eq('id', parsed.data.userId);
+
+  if (profileRoleSyncError) {
+    if (previousRole) {
+      const { error: rollbackAuthError } = await adminSupabase.auth.admin.updateUserById(
+        parsed.data.userId,
+        {
+          app_metadata: {
+            ...existingAppMetadata,
+            role: previousRole,
+          },
+        }
+      );
+
+      if (rollbackAuthError) {
+        console.error(
+          '[admin/dashboard:updateUserRole] Profile sync and rollback both failed after auth update',
+          {
+            actingUserId: actionUser.id,
+            targetUserId: parsed.data.userId,
+            requestedRole: parsed.data.role,
+            profileError: profileRoleSyncError.message,
+            rollbackError: rollbackAuthError.message,
+          }
+        );
+        redirect('/admin/dashboard?roleUpdate=profile_sync_failed_rollback_failed');
+      }
+
+      redirect('/admin/dashboard?roleUpdate=profile_sync_failed');
+    }
+
+    console.error(
+      '[admin/dashboard:updateUserRole] Profile sync failed after auth role update with no rollback role available',
+      {
+        actingUserId: actionUser.id,
+        targetUserId: parsed.data.userId,
+        requestedRole: parsed.data.role,
+        profileError: profileRoleSyncError.message,
+      }
+    );
+    redirect('/admin/dashboard?roleUpdate=profile_sync_failed');
+  }
+
+  // CACHE REFRESH: Revalidate dashboard so the table reflects role changes.
+  revalidatePath('/admin/dashboard');
+  redirect('/admin/dashboard?roleUpdate=success');
+}
+
+type AdminDashboardPageProps = {
+  searchParams: Promise<Record<string, string | undefined>>;
+};
+
+export default async function AdminDashboardPage({ searchParams }: AdminDashboardPageProps) {
+  const awaitedSearchParams = await searchParams;
+  const roleUpdateStatus = awaitedSearchParams.roleUpdate;
+
+  const roleUpdateFeedbackByStatus: Record<string, { tone: 'success' | 'error'; message: string }> =
+    {
+      success: {
+        tone: 'success',
+        message: 'User role updated successfully.',
+      },
+      invalid_request: {
+        tone: 'error',
+        message: 'Unable to update role because the request payload was invalid.',
+      },
+      auth_required: {
+        tone: 'error',
+        message: 'Your session expired. Please sign in again and retry.',
+      },
+      not_authorized: {
+        tone: 'error',
+        message: 'Only admins can change user roles.',
+      },
+      self_demotion_blocked: {
+        tone: 'error',
+        message: 'You cannot demote your own account from this screen.',
+      },
+      target_user_load_failed: {
+        tone: 'error',
+        message: 'Unable to load target user metadata. Try again in a moment.',
+      },
+      auth_role_update_failed: {
+        tone: 'error',
+        message: 'Unable to update auth role right now. Please try again.',
+      },
+      profile_sync_failed: {
+        tone: 'error',
+        message: 'Auth role updated but profile role sync failed. Please contact support.',
+      },
+      profile_sync_failed_rollback_failed: {
+        tone: 'error',
+        message: 'Role update failed and rollback also failed. Please contact support immediately.',
+      },
+    };
+
+  const roleUpdateFeedback = roleUpdateStatus
+    ? (roleUpdateFeedbackByStatus[roleUpdateStatus] ?? {
+        tone: 'error' as const,
+        message: 'Role update failed unexpectedly. Please try again.',
+      })
+    : null;
+
   // METRICS WINDOW: Build date boundaries used by dashboard metrics.
   const now = new Date();
   const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
@@ -118,126 +329,6 @@ export default async function AdminDashboardPage() {
   if (!isAdminUser(user)) {
     redirect('/dashboard');
   }
-
-  // ROLE MANAGEMENT ACTION: Promote/demote users on the server to prevent client-side tampering.
-  const updateUserRole = async (formData: FormData) => {
-    'use server';
-
-    // INPUT VALIDATION: Validate form payload before any database write.
-    const payloadSchema = z.object({
-      userId: z.string().uuid(),
-      role: z.enum(['admin', 'user']),
-    });
-
-    const parsed = payloadSchema.safeParse({
-      userId: formData.get('userId'),
-      role: formData.get('role'),
-    });
-
-    if (!parsed.success) {
-      throw new Error('Invalid role update request.');
-    }
-
-    const actionSupabase = await createClient();
-
-    // AUTH CHECK: Re-check caller identity inside the server action context.
-    const {
-      data: { user: actionUser },
-    } = await actionSupabase.auth.getUser();
-
-    if (!actionUser || !isAdminUser(actionUser)) {
-      throw new Error('Only admins can change user roles.');
-    }
-
-    // SAFETY CHECK: Prevent accidental self-demotion from the admin dashboard.
-    if (actionUser.id === parsed.data.userId && parsed.data.role === 'user') {
-      throw new Error('You cannot demote your own account from this screen.');
-    }
-
-    // =============================================================================
-    // AUTH ROLE SYNC (SOURCE OF TRUTH FOR GUARDS)
-    // =============================================================================
-    // Added to update auth app_metadata.role first, because proxy/page/API
-    // authorization currently checks auth metadata via isAdminUser().
-    const adminSupabase = createAdminClient();
-    const { data: targetUserResult, error: targetUserError } =
-      await adminSupabase.auth.admin.getUserById(parsed.data.userId);
-
-    if (targetUserError || !targetUserResult.user) {
-      throw new Error(
-        `Unable to load target user metadata: ${targetUserError?.message ?? 'User not found.'}`
-      );
-    }
-
-    const existingAppMetadata =
-      targetUserResult.user.app_metadata && typeof targetUserResult.user.app_metadata === 'object'
-        ? targetUserResult.user.app_metadata
-        : {};
-
-    const previousRoleRaw = existingAppMetadata.role;
-    const previousRole: AppRole | null =
-      previousRoleRaw === 'admin' || previousRoleRaw === 'user' ? previousRoleRaw : null;
-
-    const { error: updateAuthRoleError } = await adminSupabase.auth.admin.updateUserById(
-      parsed.data.userId,
-      {
-        app_metadata: {
-          ...existingAppMetadata,
-          role: parsed.data.role,
-        },
-      }
-    );
-
-    if (updateAuthRoleError) {
-      throw new Error(`Unable to update auth role: ${updateAuthRoleError.message}`);
-    }
-
-    // =============================================================================
-    // PROFILE ROLE SYNC (DASHBOARD DISPLAY CONSISTENCY)
-    // =============================================================================
-    // Added to keep profiles.role aligned with auth metadata so table values
-    // and backend authorization do not drift apart.
-    const { error: profileRoleSyncError } = await actionSupabase
-      .from('profiles')
-      .update({ role: parsed.data.role })
-      .eq('id', parsed.data.userId);
-
-    if (profileRoleSyncError) {
-      // =============================================================================
-      // BEST-EFFORT ROLLBACK ON PARTIAL FAILURE
-      // =============================================================================
-      // Added so a failed profile update does not leave auth role changed while
-      // profile role remains stale; this reduces inconsistent authorization state.
-      if (previousRole) {
-        const { error: rollbackAuthError } = await adminSupabase.auth.admin.updateUserById(
-          parsed.data.userId,
-          {
-            app_metadata: {
-              ...existingAppMetadata,
-              role: previousRole,
-            },
-          }
-        );
-
-        if (rollbackAuthError) {
-          throw new Error(
-            `Role sync failed and rollback failed. Profile error: ${profileRoleSyncError.message}. Rollback error: ${rollbackAuthError.message}`
-          );
-        }
-
-        throw new Error(
-          `Unable to update role because profile sync failed: ${profileRoleSyncError.message}. Auth role change was rolled back.`
-        );
-      }
-
-      throw new Error(
-        `Auth role was updated but profile sync failed: ${profileRoleSyncError.message}`
-      );
-    }
-
-    // CACHE REFRESH: Revalidate dashboard so the table reflects role changes.
-    revalidatePath('/admin/dashboard');
-  };
 
   // DATA FETCHING: Load dashboard datasets in parallel to reduce render latency.
   // Each query maps to a visible section: cards, activity feed, or user table.
@@ -385,6 +476,19 @@ export default async function AdminDashboardPage() {
           <p className="mt-2 text-muted-foreground">Application overview and management tools.</p>
         </div>
 
+        {roleUpdateFeedback ? (
+          <div
+            className={
+              roleUpdateFeedback.tone === 'success'
+                ? 'mt-4 rounded-lg border border-emerald-300/60 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-800'
+                : 'mt-4 rounded-lg border border-red-300/60 bg-red-500/10 px-4 py-3 text-sm text-red-800'
+            }
+            role={roleUpdateFeedback.tone === 'success' ? 'status' : 'alert'}
+          >
+            {roleUpdateFeedback.message}
+          </div>
+        ) : null}
+
         {/* --- Stat Cards --- */}
         {/* METRIC CARDS: Render live admin metrics from Supabase queries. */}
         <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
@@ -450,6 +554,176 @@ export default async function AdminDashboardPage() {
               emptyLabel="No users found."
               updateUserRoleAction={updateUserRole}
             />
+            {/* Mobile: card list for readable, no-scroll access on small screens. */}
+            <div className="space-y-3 md:hidden">
+              {latestProfiles.length === 0 ? (
+                <p className="rounded-lg border border-border bg-muted/40 p-4 text-sm text-muted-foreground">
+                  No users found.
+                </p>
+              ) : (
+                latestProfiles.map((profile) => {
+                  const latestSubscription = latestSubscriptionByUserId.get(profile.id);
+                  const planLabel = latestSubscription?.plan === 'premium' ? 'Premium' : 'Free';
+                  const isAdmin = profile.role === 'admin';
+                  const isCurrentUser = profile.id === user.id;
+                  const nextRole: 'admin' | 'user' = isAdmin ? 'user' : 'admin';
+
+                  return (
+                    <article
+                      key={profile.id}
+                      className="rounded-lg border border-border bg-muted/20 p-4"
+                    >
+                      <dl className="space-y-2 text-sm">
+                        <div className="flex items-start justify-between gap-3">
+                          <dt className="text-muted-foreground">Name</dt>
+                          <dd className="text-right font-medium text-foreground">
+                            {profile.full_name ?? 'Unnamed user'}
+                          </dd>
+                        </div>
+                        <div className="flex items-start justify-between gap-3">
+                          <dt className="text-muted-foreground">Email</dt>
+                          <dd className="text-right text-foreground">
+                            {profile.email ?? 'No email'}
+                          </dd>
+                        </div>
+                        <div className="flex items-start justify-between gap-3">
+                          <dt className="text-muted-foreground">Role</dt>
+                          <dd>
+                            <span
+                              className={
+                                isAdmin
+                                  ? 'rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary'
+                                  : 'rounded-full bg-muted px-2 py-1 text-xs font-medium text-muted-foreground'
+                              }
+                            >
+                              {profile.role}
+                            </span>
+                          </dd>
+                        </div>
+                        <div className="flex items-start justify-between gap-3">
+                          <dt className="text-muted-foreground">Plan</dt>
+                          <dd className="text-foreground">{planLabel}</dd>
+                        </div>
+                        <div className="flex items-start justify-between gap-3">
+                          <dt className="text-muted-foreground">Joined</dt>
+                          <dd className="text-foreground">{formatDate(profile.created_at)}</dd>
+                        </div>
+                      </dl>
+
+                      <div className="mt-4">
+                        {isCurrentUser ? (
+                          <span className="inline-flex rounded-full bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
+                            Current user
+                          </span>
+                        ) : (
+                          <form action={updateUserRole}>
+                            <input type="hidden" name="userId" value={profile.id} />
+                            <input type="hidden" name="role" value={nextRole} />
+                            <button
+                              type="submit"
+                              className="inline-flex h-11 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                            >
+                              {isAdmin ? 'Demote to user' : 'Promote to admin'}
+                            </button>
+                          </form>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Desktop: keep semantic table for scanability. */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-border">
+                    <th scope="col" className="pb-3 font-medium text-muted-foreground">
+                      Name
+                    </th>
+                    <th scope="col" className="pb-3 font-medium text-muted-foreground">
+                      Email
+                    </th>
+                    <th scope="col" className="pb-3 font-medium text-muted-foreground">
+                      Role
+                    </th>
+                    <th scope="col" className="pb-3 font-medium text-muted-foreground">
+                      Plan
+                    </th>
+                    <th scope="col" className="pb-3 font-medium text-muted-foreground">
+                      Joined
+                    </th>
+                    <th scope="col" className="pb-3 font-medium text-muted-foreground">
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {latestProfiles.length === 0 ? (
+                    <tr>
+                      <td className="py-4 text-muted-foreground" colSpan={6}>
+                        No users found.
+                      </td>
+                    </tr>
+                  ) : (
+                    latestProfiles.map((profile, index) => {
+                      const latestSubscription = latestSubscriptionByUserId.get(profile.id);
+                      const planLabel = latestSubscription?.plan === 'premium' ? 'Premium' : 'Free';
+                      const isAdmin = profile.role === 'admin';
+                      const isCurrentUser = profile.id === user.id;
+                      const nextRole: 'admin' | 'user' = isAdmin ? 'user' : 'admin';
+                      const rowClass =
+                        index === latestProfiles.length - 1 ? '' : 'border-b border-border';
+
+                      return (
+                        <tr key={profile.id} className={rowClass}>
+                          <td className="py-3 text-foreground">
+                            {profile.full_name ?? 'Unnamed user'}
+                          </td>
+                          <td className="py-3 text-muted-foreground">
+                            {profile.email ?? 'No email'}
+                          </td>
+                          <td className="py-3">
+                            <span
+                              className={
+                                isAdmin
+                                  ? 'rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary'
+                                  : 'rounded-full bg-muted px-2 py-1 text-xs font-medium text-muted-foreground'
+                              }
+                            >
+                              {profile.role}
+                            </span>
+                          </td>
+                          <td className="py-3 text-muted-foreground">{planLabel}</td>
+                          <td className="py-3 text-muted-foreground">
+                            {formatDate(profile.created_at)}
+                          </td>
+                          <td className="py-3">
+                            {isCurrentUser ? (
+                              <span className="rounded-full bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
+                                Current user
+                              </span>
+                            ) : (
+                              <form action={updateUserRole}>
+                                <input type="hidden" name="userId" value={profile.id} />
+                                <input type="hidden" name="role" value={nextRole} />
+                                <button
+                                  type="submit"
+                                  className="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                                >
+                                  {isAdmin ? 'Demote to user' : 'Promote to admin'}
+                                </button>
+                              </form>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>

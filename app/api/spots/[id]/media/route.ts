@@ -46,7 +46,25 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       .eq('id', id)
       .single();
 
-    if (spotError?.code === 'PGRST116' || !spotData) {
+    if (spotError?.code === 'PGRST116') {
+      return NextResponse.json(
+        { error: 'Not Found', message: 'Spot not found', statusCode: 404 },
+        { status: 404 }
+      );
+    }
+
+    if (spotError) {
+      if (isRlsPolicyDenied(spotError)) {
+        logRlsPolicyDenied('GET /api/spots/[id]/media', spotError);
+        return NextResponse.json(
+          { error: 'Forbidden', message: 'Spot access blocked by policy', statusCode: 403 },
+          { status: 403 }
+        );
+      }
+      throw spotError;
+    }
+
+    if (!spotData) {
       return NextResponse.json(
         { error: 'Not Found', message: 'Spot not found', statusCode: 404 },
         { status: 404 }
@@ -115,7 +133,25 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       .eq('id', id)
       .single();
 
-    if (spotError?.code === 'PGRST116' || !spotData) {
+    if (spotError?.code === 'PGRST116') {
+      return NextResponse.json(
+        { error: 'Not Found', message: 'Spot not found', statusCode: 404 },
+        { status: 404 }
+      );
+    }
+
+    if (spotError) {
+      if (isRlsPolicyDenied(spotError)) {
+        logRlsPolicyDenied('POST /api/spots/[id]/media', spotError);
+        return NextResponse.json(
+          { error: 'Forbidden', message: 'Spot access blocked by policy', statusCode: 403 },
+          { status: 403 }
+        );
+      }
+      throw spotError;
+    }
+
+    if (!spotData) {
       return NextResponse.json(
         { error: 'Not Found', message: 'Spot not found', statusCode: 404 },
         { status: 404 }

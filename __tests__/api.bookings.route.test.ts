@@ -2,9 +2,22 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { GET, POST } from '@/app/api/bookings/route';
 
 const mockGetUser = vi.fn();
+const mockFrom = vi.fn();
+
+const mockSpotsSelect = vi.fn();
+const mockSpotsEq = vi.fn();
+const mockSpotsSingle = vi.fn();
+
+const mockBookingsSelect = vi.fn();
+const mockGetEq = vi.fn();
 const mockOrder = vi.fn();
-const mockEq = vi.fn();
-const mockSelect = vi.fn();
+
+const mockOverlapEq = vi.fn();
+const mockOverlapIn = vi.fn();
+const mockOverlapLt = vi.fn();
+const mockOverlapGt = vi.fn();
+const mockOverlapLimit = vi.fn();
+
 const mockSingle = vi.fn();
 const mockSelectInsert = vi.fn();
 const mockInsert = vi.fn();
@@ -14,10 +27,7 @@ vi.mock('@/lib/supabase/server', () => ({
     auth: {
       getUser: mockGetUser,
     },
-    from: vi.fn(() => ({
-      select: mockSelect,
-      insert: mockInsert,
-    })),
+    from: mockFrom,
   })),
 }));
 
@@ -46,14 +56,50 @@ const groupBookingRow = {
   status: 'pending_approval',
 };
 
+const spotRow = {
+  id: '11111111-1111-1111-1111-111111111111',
+  status: 'available',
+};
+
 describe('app/api/bookings route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    // GET chain: select() → eq() → order()
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'spots') {
+        return { select: mockSpotsSelect };
+      }
+
+      if (table === 'bookings') {
+        return { select: mockBookingsSelect, insert: mockInsert };
+      }
+
+      return { select: vi.fn(), insert: vi.fn() };
+    });
+
+    // Spot lookup chain: select() -> eq() -> single()
+    mockSpotsSingle.mockResolvedValue({ data: spotRow, error: null });
+    mockSpotsEq.mockReturnValue({ single: mockSpotsSingle });
+    mockSpotsSelect.mockReturnValue({ eq: mockSpotsEq });
+
+    // Booking GET chain: select('*') -> eq() -> order()
     mockOrder.mockResolvedValue({ data: [bookingRow], error: null });
-    mockEq.mockReturnValue({ eq: mockEq, order: mockOrder });
-    mockSelect.mockReturnValue({ eq: mockEq, order: mockOrder });
+    mockGetEq.mockReturnValue({ order: mockOrder });
+
+    // Booking overlap chain: select('id') -> eq() -> in() -> lt() -> gt() -> limit()
+    mockOverlapLimit.mockResolvedValue({ data: [], error: null });
+    mockOverlapGt.mockReturnValue({ limit: mockOverlapLimit });
+    mockOverlapLt.mockReturnValue({ gt: mockOverlapGt });
+    mockOverlapIn.mockReturnValue({ lt: mockOverlapLt });
+    mockOverlapEq.mockReturnValue({ in: mockOverlapIn });
+
+    mockBookingsSelect.mockImplementation((columns: string) => {
+      if (columns === 'id') {
+        return { eq: mockOverlapEq };
+      }
+
+      return { eq: mockGetEq, order: mockOrder };
+    });
 
     // POST chain: insert() → select() → single()
     mockSingle.mockResolvedValue({ data: bookingRow, error: null });
@@ -181,6 +227,96 @@ describe('app/api/bookings route', () => {
     expect(body.data.bookingType).toBe('group');
   });
 
+  it('returns 404 when spot lookup returns PGRST116', async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'user-1', app_metadata: {} } },
+      error: null,
+    });
+
+    mockSpotsSingle.mockResolvedValue({
+      data: null,
+      error: { code: 'PGRST116', message: 'JSON object requested, multiple (or no) rows returned' },
+    });
+
+    const request = new Request('http://localhost:3000/api/bookings', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        spotId: '550e8400-e29b-41d4-a716-446655440000',
+        bookingType: 'solo',
+        startTime: '2026-04-01T09:00:00+00:00',
+        endTime: '2026-04-01T11:00:00+00:00',
+      }),
+    }) as never;
+
+    const response = await POST(request);
+    const body = await response.json();
+
+    expect(response.status).toBe(404);
+    expect(body.error).toBe('Not Found');
+    expect(body.message).toContain('not found');
+  });
+
+  it('returns 409 when selected spot status is not available', async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'user-1', app_metadata: {} } },
+      error: null,
+    });
+
+    mockSpotsSingle.mockResolvedValue({
+      data: { id: spotRow.id, status: 'reserved' },
+      error: null,
+    });
+
+    const request = new Request('http://localhost:3000/api/bookings', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        spotId: '550e8400-e29b-41d4-a716-446655440000',
+        bookingType: 'solo',
+        startTime: '2026-04-01T09:00:00+00:00',
+        endTime: '2026-04-01T11:00:00+00:00',
+      }),
+    }) as never;
+
+    const response = await POST(request);
+    const body = await response.json();
+
+    expect(response.status).toBe(409);
+    expect(body.error).toBe('Conflict');
+    expect(body.message).toContain('not currently available');
+  });
+
+  it('returns 409 when selected spot is already booked for the time range', async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'user-1', app_metadata: {} } },
+      error: null,
+    });
+
+    mockOverlapLimit.mockResolvedValue({
+      data: [{ id: 'existing-booking-id' }],
+      error: null,
+    });
+
+    const request = new Request('http://localhost:3000/api/bookings', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        spotId: '550e8400-e29b-41d4-a716-446655440000',
+        bookingType: 'solo',
+        startTime: '2026-04-01T09:00:00+00:00',
+        endTime: '2026-04-01T11:00:00+00:00',
+      }),
+    }) as never;
+
+    const response = await POST(request);
+    const body = await response.json();
+
+    expect(response.status).toBe(409);
+    expect(body.error).toBe('Conflict');
+    expect(body.message).toContain('already booked');
+  });
+
   it('returns 403 when insert is denied by RLS policy', async () => {
     mockGetUser.mockResolvedValue({
       data: { user: { id: 'user-1', app_metadata: {} } },
@@ -209,5 +345,39 @@ describe('app/api/bookings route', () => {
     expect(response.status).toBe(403);
     expect(body.error).toBe('Forbidden');
     expect(body.message).toContain('policy');
+  });
+
+  it('returns 409 when insert hits booking overlap constraint', async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'user-1', app_metadata: {} } },
+      error: null,
+    });
+
+    mockSingle.mockResolvedValue({
+      data: null,
+      error: {
+        code: '23P01',
+        constraint: 'bookings_spot_active_time_no_overlap',
+        message: 'conflicting key value violates exclusion constraint',
+      },
+    });
+
+    const request = new Request('http://localhost:3000/api/bookings', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        spotId: '550e8400-e29b-41d4-a716-446655440000',
+        bookingType: 'solo',
+        startTime: '2026-04-01T09:00:00+00:00',
+        endTime: '2026-04-01T11:00:00+00:00',
+      }),
+    }) as never;
+
+    const response = await POST(request);
+    const body = await response.json();
+
+    expect(response.status).toBe(409);
+    expect(body.error).toBe('Conflict');
+    expect(body.message).toContain('already booked');
   });
 });

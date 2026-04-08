@@ -15,9 +15,11 @@ export type AppRole = 'user' | 'admin';
 // unsupported role values.
 export function getUserRole(user: User): AppRole | null {
   const appRole = typeof user.app_metadata?.role === 'string' ? user.app_metadata.role : null;
+  const userRole = typeof user.user_metadata?.role === 'string' ? user.user_metadata.role : null;
+  const resolvedRole = appRole ?? userRole;
 
-  if (appRole === 'admin' || appRole === 'user') {
-    return appRole;
+  if (resolvedRole === 'admin' || resolvedRole === 'user') {
+    return resolvedRole;
   }
 
   return null;

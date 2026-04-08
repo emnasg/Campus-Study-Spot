@@ -252,7 +252,9 @@ export default function SpotDetailSurface({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-4xl font-bold tracking-tight text-foreground">{viewSpot.title}</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-4xl">
+          {viewSpot.title}
+        </h1>
         <p className="mt-2 text-lg text-muted-foreground">{viewSpot.location}</p>
       </div>
 
@@ -355,7 +357,7 @@ export default function SpotDetailSurface({
         </Card>
       )}
 
-      <div className="flex gap-2 pt-2">
+      <div className="flex flex-wrap gap-2 pt-2">
         {canBook ? (
           <Link href={bookingHref}>
             <Button>Book This Spot</Button>

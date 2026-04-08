@@ -61,6 +61,27 @@ interface BookingRow {
   updated_at: string;
 }
 
+interface SpotAvailabilityRow {
+  id: string;
+  status: string;
+}
+
+interface PostgrestLikeError {
+  code?: string;
+  constraint?: string;
+}
+
+const BOOKING_OVERLAP_CONSTRAINT = 'bookings_spot_active_time_no_overlap';
+
+function isBookingOverlapConstraintViolation(error: unknown): error is PostgrestLikeError {
+  if (!error || typeof error !== 'object') {
+    return false;
+  }
+
+  const pgError = error as PostgrestLikeError;
+  return pgError.code === '23P01' || pgError.constraint === BOOKING_OVERLAP_CONSTRAINT;
+}
+
 function toBooking(row: BookingRow): Booking {
   return {
     id: row.id,
@@ -182,6 +203,73 @@ export async function POST(request: NextRequest) {
     const { spotId, bookingType, startTime, endTime } = parsed.data;
     const isGroup = bookingType === 'group';
 
+    const { data: spot, error: spotError } = await supabase
+      .from('spots')
+      .select('id,status')
+      .eq('id', spotId)
+      .single<SpotAvailabilityRow>();
+
+    if (spotError) {
+      if (isRlsPolicyDenied(spotError)) {
+        logRlsPolicyDenied('POST /api/bookings (spot check)', spotError);
+        return NextResponse.json(
+          { error: 'Forbidden', message: 'Spot access blocked by policy', statusCode: 403 },
+          { status: 403 }
+        );
+      }
+
+      return NextResponse.json(
+        { error: 'Not Found', message: 'Spot was not found', statusCode: 404 },
+        { status: 404 }
+      );
+    }
+
+    if (spot.status !== 'available') {
+      return NextResponse.json(
+        {
+          error: 'Conflict',
+          message: 'This spot is not currently available for booking',
+          statusCode: 409,
+        },
+        { status: 409 }
+      );
+    }
+
+    const { data: overlappingBookings, error: overlapError } = await supabase
+      .from('bookings')
+      .select('id')
+      .eq('spot_id', spotId)
+      .in('status', ['pending_approval', 'reserved', 'in_use'])
+      .lt('start_time', endTime)
+      .gt('end_time', startTime)
+      .limit(1);
+
+    if (overlapError) {
+      if (isRlsPolicyDenied(overlapError)) {
+        logRlsPolicyDenied('POST /api/bookings (availability check)', overlapError);
+        return NextResponse.json(
+          {
+            error: 'Forbidden',
+            message: 'Booking availability blocked by policy',
+            statusCode: 403,
+          },
+          { status: 403 }
+        );
+      }
+      throw overlapError;
+    }
+
+    if (overlappingBookings && overlappingBookings.length > 0) {
+      return NextResponse.json(
+        {
+          error: 'Conflict',
+          message: 'This spot is already booked for the selected time range',
+          statusCode: 409,
+        },
+        { status: 409 }
+      );
+    }
+
     const { data, error } = await supabase
       .from('bookings')
       .insert({
@@ -198,6 +286,17 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (error) {
+      if (isBookingOverlapConstraintViolation(error)) {
+        return NextResponse.json(
+          {
+            error: 'Conflict',
+            message: 'This spot is already booked for the selected time range',
+            statusCode: 409,
+          },
+          { status: 409 }
+        );
+      }
+
       if (isRlsPolicyDenied(error)) {
         logRlsPolicyDenied('POST /api/bookings', error);
         return NextResponse.json(

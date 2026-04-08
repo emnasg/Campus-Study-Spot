@@ -55,7 +55,10 @@ const marketingNavItems = [
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [adminViewMode, setAdminViewMode] = useState<AdminViewMode>(() => {
-    if (typeof window === 'undefined') return 'admin';
+    if (typeof window === 'undefined') {
+      return 'admin';
+    }
+
     return window.localStorage.getItem(ADMIN_VIEW_MODE_KEY) === 'student' ? 'student' : 'admin';
   });
   const router = useRouter();
@@ -75,6 +78,13 @@ export default function Navbar() {
       : isStudentExperience
         ? studentDashboardNavItems
         : marketingNavItems;
+  const adminPostSpotLink =
+    !loading && isAdmin && !isAdminViewingAsStudent
+      ? adminDashboardNavItems.find((link) => link.href === '/admin/dashboard/post-spot')
+      : undefined;
+  const desktopNavLinks = adminPostSpotLink
+    ? desktopLinks.filter((link) => link.href !== adminPostSpotLink.href)
+    : desktopLinks;
   const logoHref = loading ? '/' : isAdmin && !isAdminViewingAsStudent ? '/admin/dashboard' : '/';
 
   const handleNavClick = (
@@ -213,7 +223,7 @@ export default function Navbar() {
 
             {/* --- Desktop Navigation --- */}
             <div className="hidden items-center gap-5 lg:flex">
-              {desktopLinks.map((link) => (
+              {desktopNavLinks.map((link) => (
                 <Link
                   key={`${link.label}-${link.href}`}
                   href={link.href}
@@ -240,6 +250,14 @@ export default function Navbar() {
                     >
                       Upgrade to Premium
                     </button>
+                  )}
+                  {adminPostSpotLink && (
+                    <Link
+                      href={adminPostSpotLink.href}
+                      className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                    >
+                      {adminPostSpotLink.label}
+                    </Link>
                   )}
                   {renderAccountMenu('end')}
                 </>

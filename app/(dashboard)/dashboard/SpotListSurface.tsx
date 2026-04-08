@@ -329,7 +329,7 @@ export default function SpotListSurface({
               type="time"
               value={filters.time ? filters.time.slice(0, 5) : ''}
               onChange={(event) => handleTimeChange(event.target.value)}
-              className="rounded border border-input bg-background px-3 py-2 text-sm"
+              className="w-full rounded border border-input bg-background px-3 py-2 text-sm"
             />
           </div>
 

@@ -111,6 +111,42 @@ describe('app/api/spots/[id]/media route', () => {
     expect(body.data[0].mediaType).toBe('image');
   });
 
+  it('returns 403 when GET spot lookup is denied by RLS', async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'user-1', user_metadata: {} } },
+      error: null,
+    });
+    mockSpotSingle.mockResolvedValue({
+      data: null,
+      error: { code: '42501', message: 'permission denied by row-level security policy' },
+    });
+
+    const request = new Request(`http://localhost:3000/api/spots/${spotId}/media`) as never;
+    const response = await GET(request, { params: Promise.resolve({ id: spotId }) } as never);
+    const body = await response.json();
+
+    expect(response.status).toBe(403);
+    expect(body.error).toBe('Forbidden');
+  });
+
+  it('returns 500 when GET spot lookup has operational error', async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'user-1', user_metadata: {} } },
+      error: null,
+    });
+    mockSpotSingle.mockResolvedValue({
+      data: null,
+      error: { code: '08006', message: 'connection failure' },
+    });
+
+    const request = new Request(`http://localhost:3000/api/spots/${spotId}/media`) as never;
+    const response = await GET(request, { params: Promise.resolve({ id: spotId }) } as never);
+    const body = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(body.error).toBe('Internal Server Error');
+  });
+
   it('returns 403 when non-admin user attempts POST', async () => {
     mockGetUser.mockResolvedValue({
       data: { user: { id: 'user-1', user_metadata: {} } },
@@ -184,5 +220,31 @@ describe('app/api/spots/[id]/media route', () => {
     expect(body.data.mediaType).toBe('image');
     expect(mockUpload).toHaveBeenCalled();
     expect(mockMediaInsert).toHaveBeenCalled();
+  });
+
+  it('returns 500 when POST spot lookup has operational error', async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'admin-1', user_metadata: { role: 'admin' } } },
+      error: null,
+    });
+    mockSpotSingle.mockResolvedValue({
+      data: null,
+      error: { code: '08006', message: 'connection failure' },
+    });
+
+    const formData = new FormData();
+    formData.append('file', new File(['abc'], 'image.png', { type: 'image/png' }));
+    formData.append('displayOrder', '0');
+
+    const request = new Request(`http://localhost:3000/api/spots/${spotId}/media`, {
+      method: 'POST',
+      body: formData,
+    }) as never;
+
+    const response = await POST(request, { params: Promise.resolve({ id: spotId }) } as never);
+    const body = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(body.error).toBe('Internal Server Error');
   });
 });
