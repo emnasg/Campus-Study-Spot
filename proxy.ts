@@ -70,6 +70,16 @@ function createRedirectResponse(url: URL, response: NextResponse) {
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const isServerActionRequest = request.method === 'POST' && request.headers.has('next-action');
+
+  // Server Actions use a special internal POST protocol. Redirecting or rewriting
+  // these requests in proxy can cause "Invalid Server Actions request" errors.
+  // Authorization is still enforced inside server actions themselves.
+  // Keep this bypass narrow to avoid accidentally skipping auth checks for
+  // regular protected-route form POSTs.
+  if (isServerActionRequest) {
+    return NextResponse.next();
+  }
 
   // Read public Supabase project settings used by the SSR client.
   const { supabaseUrl, supabaseAnonKey } = getSupabasePublicConfig();
