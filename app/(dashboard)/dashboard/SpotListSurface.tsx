@@ -104,6 +104,12 @@ const SpotCardSkeleton = (): ReactElement => (
   </Card>
 );
 
+interface SpotCardMediaDescriptor {
+  kind: 'image' | 'video' | 'none';
+  src?: string;
+  posterSrc?: string | null;
+}
+
 /**
  * Props for rendering spot discovery list states in production and Storybook.
  */
@@ -126,20 +132,140 @@ export interface SpotListSurfaceProps {
   onPrimaryAction?: () => void;
 }
 
-const getSpotCardImageSrc = (spot: Spot): string | null => {
-  const firstImage = spot.media.find((media) => media.mediaType === 'image');
+const getImageCardSource = (mediaItem: Spot['media'][number]): string | null =>
+  mediaItem.optimizedVariants?.card.webp ??
+  mediaItem.optimizedVariants?.card.avif ??
+  mediaItem.optimizedVariants?.thumb.webp ??
+  mediaItem.optimizedVariants?.thumb.avif ??
+  mediaItem.signedUrl ??
+  null;
 
-  if (!firstImage) {
-    return null;
+const getSpotCardMedia = (spot: Spot): SpotCardMediaDescriptor => {
+  const sortedMedia = spot.media.toSorted((left, right) => {
+    if (left.isDefaultMedia && !right.isDefaultMedia) {
+      return -1;
+    }
+
+    if (!left.isDefaultMedia && right.isDefaultMedia) {
+      return 1;
+    }
+
+    return left.displayOrder - right.displayOrder;
+  });
+
+  const preferredMedia = sortedMedia[0];
+  if (!preferredMedia) {
+    return { kind: 'none' };
   }
 
-  return (
-    firstImage.optimizedVariants?.card.webp ??
-    firstImage.optimizedVariants?.card.avif ??
-    firstImage.signedUrl ??
-    null
-  );
+  if (preferredMedia.mediaType === 'image') {
+    const src = getImageCardSource(preferredMedia);
+    return src ? { kind: 'image', src } : { kind: 'none' };
+  }
+
+  const posterFallback = sortedMedia
+    .filter((media) => media.mediaType === 'image')
+    .map(getImageCardSource)
+    .find((value) => Boolean(value));
+
+  return preferredMedia.signedUrl
+    ? {
+        kind: 'video',
+        src: preferredMedia.signedUrl,
+        posterSrc: preferredMedia.videoThumbnailUrl ?? posterFallback ?? null,
+      }
+    : { kind: 'none' };
 };
+
+function SpotPreviewVideo({
+  src,
+  posterSrc,
+  title,
+}: {
+  src: string;
+  posterSrc?: string | null;
+  title: string;
+}): ReactElement {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [desktopHoverEnabled, setDesktopHoverEnabled] = useState(false);
+
+  useEffect(() => {
+    const query = window.matchMedia('(hover: hover) and (pointer: fine)');
+
+    const sync = () => {
+      setDesktopHoverEnabled(query.matches);
+    };
+
+    sync();
+
+    query.addEventListener('change', sync);
+
+    return () => {
+      query.removeEventListener('change', sync);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (desktopHoverEnabled || !videoRef.current) {
+      return;
+    }
+
+    const node = videoRef.current;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            void node.play().catch(() => undefined);
+          } else {
+            node.pause();
+            node.currentTime = 0;
+          }
+        }
+      },
+      { threshold: 0.65 }
+    );
+
+    observer.observe(node);
+
+    return () => {
+      observer.disconnect();
+      node.pause();
+    };
+  }, [desktopHoverEnabled]);
+
+  const handleMouseEnter = (): void => {
+    if (!desktopHoverEnabled || !videoRef.current) {
+      return;
+    }
+
+    void videoRef.current.play().catch(() => undefined);
+  };
+
+  const handleMouseLeave = (): void => {
+    if (!desktopHoverEnabled || !videoRef.current) {
+      return;
+    }
+
+    videoRef.current.pause();
+    videoRef.current.currentTime = 0;
+  };
+
+  return (
+    <video
+      ref={videoRef}
+      src={src}
+      poster={posterSrc ?? undefined}
+      muted
+      playsInline
+      loop
+      preload="metadata"
+      className="h-48 w-full bg-black object-cover"
+      aria-label={`${title} preview video`}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+    />
+  );
+}
 
 function getEffectiveStatusDisplay(spot: Spot): {
   label: string;
@@ -490,7 +616,7 @@ export default function SpotListSurface({
           data-testid="spot-grid"
         >
           {searchedSpots.map((spot) => {
-            const cardImageSrc = getSpotCardImageSrc(spot);
+            const cardMedia = getSpotCardMedia(spot);
             const effectiveStatus = getEffectiveStatusDisplay(spot);
 
             return (
@@ -500,13 +626,19 @@ export default function SpotListSurface({
                 className="transition hover:opacity-80"
               >
                 <Card className="h-full overflow-hidden transition hover:shadow-lg">
-                  {cardImageSrc ? (
+                  {cardMedia.kind === 'image' && cardMedia.src ? (
                     <Image
-                      src={cardImageSrc}
+                      src={cardMedia.src}
                       alt={`${spot.title} preview image`}
                       width={640}
                       height={360}
                       className="h-48 w-full object-cover"
+                    />
+                  ) : cardMedia.kind === 'video' && cardMedia.src ? (
+                    <SpotPreviewVideo
+                      src={cardMedia.src}
+                      posterSrc={cardMedia.posterSrc}
+                      title={spot.title}
                     />
                   ) : (
                     <div className="flex h-48 w-full items-center justify-center bg-muted text-sm text-muted-foreground">

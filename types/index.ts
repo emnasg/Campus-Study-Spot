@@ -52,10 +52,12 @@ export interface SpotMedia {
   spotId: string;
   storagePath: string;
   signedUrl?: string;
+  videoThumbnailUrl: string | null;
   provider: SpotMediaProvider;
   cloudinaryPublicId: string | null;
   optimizedVariants: SpotImageVariants | null;
   mediaType: SpotMediaType;
+  isDefaultMedia: boolean;
   displayOrder: number;
   uploadedBy: string;
   createdAt: string;

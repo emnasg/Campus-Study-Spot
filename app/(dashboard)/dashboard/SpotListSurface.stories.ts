@@ -36,6 +36,8 @@ const sampleSpots: Spot[] = [
         provider: 'supabase',
         cloudinaryPublicId: null,
         optimizedVariants: null,
+        videoThumbnailUrl: null,
+        isDefaultMedia: false,
         mediaType: 'image',
         displayOrder: 1,
         uploadedBy: 'admin-1',

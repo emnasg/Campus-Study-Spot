@@ -25,6 +25,8 @@ const mediaBase: Omit<
     },
   },
   uploadedBy: 'user-1',
+  videoThumbnailUrl: null,
+  isDefaultMedia: false,
   createdAt: '2026-04-09T10:00:00.000Z',
   updatedAt: '2026-04-09T10:00:00.000Z',
   updatedBy: null,

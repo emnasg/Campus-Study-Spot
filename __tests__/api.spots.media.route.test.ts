@@ -4,13 +4,21 @@ import { GET, POST } from '@/app/api/spots/[id]/media/route';
 const {
   mockIsCloudinaryConfigured,
   mockUploadImageToCloudinary,
+  mockUploadVideoToCloudinary,
   mockBuildImageVariantUrls,
+  mockBuildCloudinaryVideoUrl,
+  mockBuildCloudinaryVideoThumbnailUrl,
   mockDeleteCloudinaryImage,
+  mockDeleteCloudinaryAsset,
 } = vi.hoisted(() => ({
   mockIsCloudinaryConfigured: vi.fn(),
   mockUploadImageToCloudinary: vi.fn(),
+  mockUploadVideoToCloudinary: vi.fn(),
   mockBuildImageVariantUrls: vi.fn(),
+  mockBuildCloudinaryVideoUrl: vi.fn(),
+  mockBuildCloudinaryVideoThumbnailUrl: vi.fn(),
   mockDeleteCloudinaryImage: vi.fn(),
+  mockDeleteCloudinaryAsset: vi.fn(),
 }));
 
 const mockGetUser = vi.fn();
@@ -23,6 +31,9 @@ const mockSpotSelect = vi.fn();
 
 const mockMediaOrder = vi.fn();
 const mockMediaEq = vi.fn();
+const mockMediaDefaultEq = vi.fn();
+const mockMediaDefaultEqFlag = vi.fn();
+const mockMediaDefaultMaybeSingle = vi.fn();
 const mockMediaSelect = vi.fn();
 const mockMediaInsert = vi.fn();
 const mockMediaInsertSelect = vi.fn();
@@ -47,8 +58,12 @@ vi.mock('@/lib/supabase/server', () => ({
 vi.mock('@/lib/media/cloudinary', () => ({
   isCloudinaryConfigured: mockIsCloudinaryConfigured,
   uploadImageToCloudinary: mockUploadImageToCloudinary,
+  uploadVideoToCloudinary: mockUploadVideoToCloudinary,
   buildImageVariantUrls: mockBuildImageVariantUrls,
+  buildCloudinaryVideoUrl: mockBuildCloudinaryVideoUrl,
+  buildCloudinaryVideoThumbnailUrl: mockBuildCloudinaryVideoThumbnailUrl,
   deleteCloudinaryImage: mockDeleteCloudinaryImage,
+  deleteCloudinaryAsset: mockDeleteCloudinaryAsset,
 }));
 
 const spotId = '11111111-1111-1111-1111-111111111111';
@@ -76,7 +91,14 @@ describe('app/api/spots/[id]/media route', () => {
     mockSpotSelect.mockReturnValue({ eq: mockSpotEq });
 
     mockMediaEq.mockReturnValue({ order: mockMediaOrder });
-    mockMediaSelect.mockReturnValue({ eq: mockMediaEq });
+    mockMediaDefaultEq.mockReturnValue({ eq: mockMediaDefaultEqFlag });
+    mockMediaDefaultEqFlag.mockReturnValue({ maybeSingle: mockMediaDefaultMaybeSingle });
+    mockMediaSelect.mockImplementation((columns?: string) => {
+      if (columns === 'id') {
+        return { eq: mockMediaDefaultEq };
+      }
+      return { eq: mockMediaEq };
+    });
 
     mockMediaInsertSingle.mockResolvedValue({ data: mediaRow, error: null });
     mockMediaInsertSelect.mockReturnValue({ single: mockMediaInsertSingle });
@@ -132,6 +154,20 @@ describe('app/api/spots/[id]/media route', () => {
       full: { webp: 'full-webp', avif: 'full-avif' },
     });
     mockDeleteCloudinaryImage.mockResolvedValue(undefined);
+    mockDeleteCloudinaryAsset.mockResolvedValue(undefined);
+    mockUploadVideoToCloudinary.mockResolvedValue({
+      publicId: `spot-media/${spotId}/cloudinary-video`,
+      secureUrl: 'https://res.cloudinary.com/demo/video/upload/spot-media/cloudinary-video.mp4',
+      thumbnailUrl:
+        'https://res.cloudinary.com/demo/video/upload/so_1,w_640/spot-media/cloudinary-video.jpg',
+    });
+    mockBuildCloudinaryVideoUrl.mockReturnValue(
+      'https://res.cloudinary.com/demo/video/upload/spot-media/cloudinary-video.mp4'
+    );
+    mockBuildCloudinaryVideoThumbnailUrl.mockReturnValue(
+      'https://res.cloudinary.com/demo/video/upload/so_1,w_640/spot-media/cloudinary-video.jpg'
+    );
+    mockMediaDefaultMaybeSingle.mockResolvedValue({ data: null, error: null });
     mockCreateSignedUrl.mockResolvedValue({
       data: { signedUrl: 'https://signed.example/media-file.png' },
       error: null,

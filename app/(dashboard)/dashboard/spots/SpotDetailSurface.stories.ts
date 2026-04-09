@@ -26,6 +26,8 @@ const spotMediaBase: Omit<
     },
   },
   uploadedBy: '22222222-2222-2222-2222-222222222222',
+  videoThumbnailUrl: null,
+  isDefaultMedia: false,
   createdAt: '2026-03-26T12:00:00.000Z',
   updatedAt: '2026-03-26T12:00:00.000Z',
   updatedBy: null,

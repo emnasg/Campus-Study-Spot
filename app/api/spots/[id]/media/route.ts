@@ -14,10 +14,14 @@ import { createClient } from '@/lib/supabase/server';
 import { isAdminUser } from '@/lib/auth/roles';
 import { isRlsPolicyDenied, logRlsPolicyDenied } from '@/lib/supabase/rls';
 import {
+  buildCloudinaryVideoThumbnailUrl,
+  buildCloudinaryVideoUrl,
   buildImageVariantUrls,
+  deleteCloudinaryAsset,
   deleteCloudinaryImage,
   isCloudinaryConfigured,
   uploadImageToCloudinary,
+  uploadVideoToCloudinary,
 } from '@/lib/media/cloudinary';
 import { toSpotMedia, type SpotMediaRow } from '../../_spot';
 
@@ -92,6 +96,16 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     const signedUrlRows = await Promise.all(
       mediaRows.map(async (mediaRow) => {
         if (mediaRow.media_provider === 'cloudinary' && mediaRow.cloudinary_public_id) {
+          if (mediaRow.media_type === 'video') {
+            return {
+              ...mediaRow,
+              signed_url: buildCloudinaryVideoUrl(mediaRow.cloudinary_public_id),
+              video_thumbnail_url:
+                mediaRow.video_thumbnail_url ??
+                buildCloudinaryVideoThumbnailUrl(mediaRow.cloudinary_public_id),
+            };
+          }
+
           const variantUrls =
             mediaRow.optimized_variants ?? buildImageVariantUrls(mediaRow.cloudinary_public_id);
 
@@ -245,6 +259,26 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     let mediaRecord: SpotMediaRow | null = null;
 
+    const { data: defaultMediaRow, error: defaultMediaError } = await supabase
+      .from('spot_media')
+      .select('id')
+      .eq('spot_id', id)
+      .eq('is_default_media', true)
+      .maybeSingle();
+
+    if (defaultMediaError) {
+      if (isRlsPolicyDenied(defaultMediaError)) {
+        logRlsPolicyDenied('POST /api/spots/[id]/media (default media lookup)', defaultMediaError);
+        return NextResponse.json(
+          { error: 'Forbidden', message: 'Media access blocked by policy', statusCode: 403 },
+          { status: 403 }
+        );
+      }
+      throw defaultMediaError;
+    }
+
+    const shouldSetAsDefault = !defaultMediaRow;
+
     if (mediaType === 'image' && isCloudinaryConfigured()) {
       const cloudinaryImage = await uploadImageToCloudinary({
         buffer: fileBuffer,
@@ -261,7 +295,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
             media_provider: 'cloudinary',
             cloudinary_public_id: cloudinaryImage.publicId,
             optimized_variants: cloudinaryImage.variants,
+            video_thumbnail_url: null,
             media_type: mediaType,
+            is_default_media: shouldSetAsDefault,
             display_order: displayOrder,
             uploaded_by: user.id,
             updated_by: user.id,
@@ -283,6 +319,54 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           {
             error: 'Internal Server Error',
             message: 'Failed to save cloud image metadata',
+            statusCode: 500,
+          },
+          { status: 500 }
+        );
+      }
+    } else if (mediaType === 'video' && isCloudinaryConfigured()) {
+      const cloudinaryVideo = await uploadVideoToCloudinary({
+        buffer: fileBuffer,
+        spotId: id,
+        originalFilename: file.name,
+      });
+
+      const insertResult = await supabase
+        .from('spot_media')
+        .insert([
+          {
+            spot_id: id,
+            storage_path: `cloudinary/${cloudinaryVideo.publicId}`,
+            media_provider: 'cloudinary',
+            cloudinary_public_id: cloudinaryVideo.publicId,
+            optimized_variants: null,
+            video_thumbnail_url: cloudinaryVideo.thumbnailUrl,
+            media_type: mediaType,
+            is_default_media: shouldSetAsDefault,
+            display_order: displayOrder,
+            uploaded_by: user.id,
+            updated_by: user.id,
+          },
+        ])
+        .select()
+        .single();
+
+      mediaRecord = insertResult.data as SpotMediaRow;
+
+      if (insertResult.error) {
+        try {
+          await deleteCloudinaryAsset(cloudinaryVideo.publicId, 'video');
+        } catch (cleanupError) {
+          console.error(
+            'Cloudinary cleanup error after failed video metadata insert:',
+            cleanupError
+          );
+        }
+        console.error('Database insert error:', insertResult.error);
+        return NextResponse.json(
+          {
+            error: 'Internal Server Error',
+            message: 'Failed to save cloud video metadata',
             statusCode: 500,
           },
           { status: 500 }
@@ -318,7 +402,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
             media_provider: 'supabase',
             cloudinary_public_id: null,
             optimized_variants: null,
+            video_thumbnail_url: null,
             media_type: mediaType,
+            is_default_media: shouldSetAsDefault,
             display_order: displayOrder,
             uploaded_by: user.id,
             updated_by: user.id,

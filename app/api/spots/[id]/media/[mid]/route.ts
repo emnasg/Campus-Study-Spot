@@ -3,7 +3,7 @@ import type { ApiError, ApiResponse } from '@/types';
 import { createClient } from '@/lib/supabase/server';
 import { isAdminUser } from '@/lib/auth/roles';
 import { isRlsPolicyDenied, logRlsPolicyDenied } from '@/lib/supabase/rls';
-import { deleteCloudinaryImage } from '@/lib/media/cloudinary';
+import { deleteCloudinaryAsset } from '@/lib/media/cloudinary';
 
 /**
  * DELETE /api/spots/[id]/media/[mid]
@@ -84,7 +84,9 @@ export async function DELETE(
 
     const { data: mediaData, error: mediaSelectError } = await supabase
       .from('spot_media')
-      .select('id, storage_path, media_provider, cloudinary_public_id')
+      .select(
+        'id, storage_path, media_provider, cloudinary_public_id, is_default_media, media_type'
+      )
       .eq('id', mid)
       .eq('spot_id', id)
       .single();
@@ -113,7 +115,10 @@ export async function DELETE(
 
     if (mediaData.media_provider === 'cloudinary' && mediaData.cloudinary_public_id) {
       try {
-        await deleteCloudinaryImage(mediaData.cloudinary_public_id);
+        await deleteCloudinaryAsset(
+          mediaData.cloudinary_public_id,
+          mediaData.media_type === 'video' ? 'video' : 'image'
+        );
       } catch (cloudinaryError) {
         console.error('Cloudinary delete error:', cloudinaryError);
         return NextResponse.json(
@@ -162,6 +167,61 @@ export async function DELETE(
         );
       }
       throw mediaDeleteError;
+    }
+
+    if (mediaData.is_default_media) {
+      const { data: nextDefaultMedia, error: nextDefaultError } = await supabase
+        .from('spot_media')
+        .select('id')
+        .eq('spot_id', id)
+        .order('display_order', { ascending: true })
+        .order('created_at', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+
+      if (nextDefaultError) {
+        if (isRlsPolicyDenied(nextDefaultError)) {
+          logRlsPolicyDenied(
+            'DELETE /api/spots/[id]/media/[mid] fallback default lookup',
+            nextDefaultError
+          );
+          return NextResponse.json(
+            {
+              error: 'Forbidden',
+              message: 'Media access blocked by policy',
+              statusCode: 403,
+            } satisfies ApiError,
+            { status: 403 }
+          );
+        }
+        throw nextDefaultError;
+      }
+
+      if (nextDefaultMedia) {
+        const { error: fallbackDefaultError } = await supabase
+          .from('spot_media')
+          .update({ is_default_media: true, updated_by: user.id })
+          .eq('id', nextDefaultMedia.id)
+          .eq('spot_id', id);
+
+        if (fallbackDefaultError) {
+          if (isRlsPolicyDenied(fallbackDefaultError)) {
+            logRlsPolicyDenied(
+              'DELETE /api/spots/[id]/media/[mid] fallback default update',
+              fallbackDefaultError
+            );
+            return NextResponse.json(
+              {
+                error: 'Forbidden',
+                message: 'Default media update blocked by policy',
+                statusCode: 403,
+              } satisfies ApiError,
+              { status: 403 }
+            );
+          }
+          throw fallbackDefaultError;
+        }
+      }
     }
 
     const response: ApiResponse<null> = {

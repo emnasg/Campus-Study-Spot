@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { isAdminUser } from '@/lib/auth/roles';
 import { createClient } from '@/lib/supabase/server';
+import { createServiceClient } from '@/lib/supabase/service';
 import { isRlsPolicyDenied, logRlsPolicyDenied } from '@/lib/supabase/rls';
 import type { ApiError, ApiResponse, BookingMember } from '@/types';
 
@@ -12,15 +13,39 @@ const paramsSchema = z.object({
 
 const addMembersSchema = z
   .object({
-    memberIds: z.array(z.string().uuid('Each memberId must be a valid UUID')).min(1),
+    memberIds: z.array(z.string().uuid('Each memberId must be a valid UUID')).optional(),
+    inviteEmails: z.array(z.string().email('Each inviteEmail must be a valid email')).optional(),
   })
   .superRefine((data, ctx) => {
-    if (new Set(data.memberIds).size !== data.memberIds.length) {
+    const hasMemberIds = Array.isArray(data.memberIds) && data.memberIds.length > 0;
+    const hasInviteEmails = Array.isArray(data.inviteEmails) && data.inviteEmails.length > 0;
+
+    if (!hasMemberIds && !hasInviteEmails) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['memberIds'],
+        message: 'Provide at least one memberId or inviteEmail',
+      });
+    }
+
+    if (hasMemberIds && new Set(data.memberIds).size !== data.memberIds.length) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['memberIds'],
         message: 'Duplicate memberIds are not allowed',
       });
+    }
+
+    if (hasInviteEmails) {
+      const normalizedEmails = data.inviteEmails.map((email) => email.trim().toLowerCase());
+
+      if (new Set(normalizedEmails).size !== normalizedEmails.length) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['inviteEmails'],
+          message: 'Duplicate inviteEmails are not allowed',
+        });
+      }
     }
   });
 
@@ -56,6 +81,11 @@ interface BookingMemberRow {
   invite_status: 'pending' | 'approved' | 'declined';
   approved_at: string | null;
   created_at: string;
+}
+
+interface ResolvedProfileRow {
+  id: string;
+  email: string;
 }
 
 function toBookingMember(row: BookingMemberRow): BookingMember {
@@ -248,8 +278,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
 
     const bookingId = parsedParams.data.id;
-    const { memberIds } = parsedBody.data;
+    const memberIds = parsedBody.data.memberIds ?? [];
+    const inviteEmails =
+      parsedBody.data.inviteEmails?.map((email) => email.trim().toLowerCase()).filter(Boolean) ??
+      [];
     const admin = isAdminUser(user);
+
+    let resolvedMemberIds: string[] = memberIds;
 
     const { data: bookingData, error: bookingError } = await supabase
       .from('bookings')
@@ -310,7 +345,59 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       );
     }
 
-    if (memberIds.includes(booking.student_id)) {
+    if (inviteEmails.length > 0) {
+      const serviceSupabase = createServiceClient();
+      const { data: resolvedProfiles, error: resolveError } = await serviceSupabase.rpc(
+        'resolve_profile_ids_by_emails',
+        { emails: inviteEmails }
+      );
+
+      if (resolveError) {
+        throw resolveError;
+      }
+
+      const resolvedRows = (resolvedProfiles ?? []) as ResolvedProfileRow[];
+      const resolvedByEmail = new Map<string, string>();
+
+      for (const row of resolvedRows) {
+        resolvedByEmail.set(row.email.toLowerCase(), row.id);
+      }
+
+      const unknownEmails = inviteEmails.filter((email) => !resolvedByEmail.has(email));
+      if (unknownEmails.length > 0) {
+        return NextResponse.json(
+          {
+            error: 'Bad Request',
+            message: 'One or more inviteEmails are not registered users',
+            statusCode: 400,
+            fieldErrors: {
+              inviteEmails: [`Unknown emails: ${unknownEmails.join(', ')}`],
+            },
+          } satisfies ApiError,
+          { status: 400 }
+        );
+      }
+
+      resolvedMemberIds = [
+        ...new Set([
+          ...memberIds,
+          ...inviteEmails.map((email) => resolvedByEmail.get(email) ?? ''),
+        ]),
+      ].filter((memberId) => memberId.length > 0);
+    }
+
+    if (resolvedMemberIds.length === 0) {
+      return NextResponse.json(
+        {
+          error: 'Bad Request',
+          message: 'No valid members were resolved from the invite payload',
+          statusCode: 400,
+        },
+        { status: 400 }
+      );
+    }
+
+    if (resolvedMemberIds.includes(booking.student_id)) {
       return NextResponse.json(
         {
           error: 'Bad Request',
@@ -412,7 +499,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     const existingInvitedMembers = memberCountsByBookingId.get(bookingId) ?? 0;
     const usedSeats = calculateSeatUsage(overlappingRows, memberCountsByBookingId);
-    const requestedAdditionalSeats = memberIds.length;
+    const requestedAdditionalSeats = resolvedMemberIds.length;
 
     if (usedSeats + requestedAdditionalSeats > spotData.capacity) {
       const remainingSeats = Math.max(spotData.capacity - usedSeats, 0);
@@ -436,7 +523,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       );
     }
 
-    const payload = memberIds.map((memberId) => ({
+    const payload = resolvedMemberIds.map((memberId) => ({
       booking_id: bookingId,
       member_id: memberId,
       invite_status: 'pending' as const,
@@ -463,7 +550,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         return NextResponse.json(
           {
             error: 'Bad Request',
-            message: 'One or more memberIds do not exist',
+            message: 'One or more memberIds or inviteEmails do not map to registered users',
             statusCode: 400,
           },
           { status: 400 }

@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DELETE } from '@/app/api/spots/[id]/media/[mid]/route';
 
-const { mockDeleteCloudinaryImage } = vi.hoisted(() => ({
-  mockDeleteCloudinaryImage: vi.fn(),
+const { mockDeleteCloudinaryAsset } = vi.hoisted(() => ({
+  mockDeleteCloudinaryAsset: vi.fn(),
 }));
 
 const mockGetUser = vi.fn();
@@ -37,7 +37,7 @@ vi.mock('@/lib/supabase/server', () => ({
 }));
 
 vi.mock('@/lib/media/cloudinary', () => ({
-  deleteCloudinaryImage: mockDeleteCloudinaryImage,
+  deleteCloudinaryAsset: mockDeleteCloudinaryAsset,
 }));
 
 describe('app/api/spots/[id]/media/[mid] route', () => {
@@ -88,7 +88,7 @@ describe('app/api/spots/[id]/media/[mid] route', () => {
       },
       error: null,
     });
-    mockDeleteCloudinaryImage.mockResolvedValue(undefined);
+    mockDeleteCloudinaryAsset.mockResolvedValue(undefined);
   });
 
   it('returns 403 for non-admin delete', async () => {
@@ -156,7 +156,7 @@ describe('app/api/spots/[id]/media/[mid] route', () => {
     } as never);
 
     expect(response.status).toBe(200);
-    expect(mockDeleteCloudinaryImage).toHaveBeenCalledWith('spot-media/example-id');
+    expect(mockDeleteCloudinaryAsset).toHaveBeenCalledWith('spot-media/example-id', 'image');
     expect(mockStorageRemove).not.toHaveBeenCalled();
   });
 });

@@ -304,6 +304,50 @@ export default function PostSpotForm({ mode = 'create', spotId }: PostSpotFormPr
     setMediaToDeleteIds((prev) => (prev.includes(mediaId) ? prev : [...prev, mediaId]));
   };
 
+  const setDefaultExistingMedia = useCallback(
+    async (mediaId: string): Promise<void> => {
+      if (!spotId) {
+        return;
+      }
+
+      try {
+        const response = await fetch(`/api/spots/${spotId}/media/${mediaId}/set-default`, {
+          method: 'POST',
+        });
+
+        if (!response.ok) {
+          const message = await readErrorMessage(response, 'Failed to update default media');
+          showToast({
+            variant: 'error',
+            title: 'Error',
+            description: message,
+          });
+          return;
+        }
+
+        setExistingMedia((current) =>
+          current.map((media) => ({
+            ...media,
+            isDefaultMedia: media.id === mediaId,
+          }))
+        );
+
+        showToast({
+          variant: 'success',
+          title: 'Default media updated',
+          description: 'This media will be used first in spot previews.',
+        });
+      } catch {
+        showToast({
+          variant: 'error',
+          title: 'Error',
+          description: 'Failed to update default media',
+        });
+      }
+    },
+    [readErrorMessage, showToast, spotId]
+  );
+
   const submitForm = async (status: 'draft' | 'available') => {
     const isPublishing = status === 'available';
     const mediaCount = existingMedia.length + formState.mediaFiles.length;
@@ -970,27 +1014,43 @@ export default function PostSpotForm({ mode = 'create', spotId }: PostSpotFormPr
             <div className="space-y-2">
               <p className="text-sm font-medium text-foreground">Existing media</p>
               <div className="space-y-2">
-                {existingMedia.map((media, index) => (
-                  <div
-                    key={media.id}
-                    className="flex items-center justify-between rounded-md border border-border px-3 py-2"
-                  >
-                    <div>
-                      <p className="text-sm text-foreground">
-                        {media.mediaType === 'image' ? 'Image' : 'Video'} {index + 1}
-                      </p>
-                      <p className="text-xs text-muted-foreground">{media.storagePath}</p>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="border-destructive text-destructive hover:bg-destructive/10"
-                      onClick={() => removeExistingMedia(media.id)}
+                {existingMedia
+                  .toSorted(
+                    (left, right) => Number(right.isDefaultMedia) - Number(left.isDefaultMedia)
+                  )
+                  .map((media, index) => (
+                    <div
+                      key={media.id}
+                      className="flex items-center justify-between rounded-md border border-border px-3 py-2"
                     >
-                      Remove
-                    </Button>
-                  </div>
-                ))}
+                      <div>
+                        <p className="text-sm text-foreground">
+                          {media.mediaType === 'image' ? 'Image' : 'Video'} {index + 1}{' '}
+                          {media.isDefaultMedia ? '• Default' : ''}
+                        </p>
+                        <p className="text-xs text-muted-foreground">{media.storagePath}</p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {!media.isDefaultMedia ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => void setDefaultExistingMedia(media.id)}
+                          >
+                            Set Default
+                          </Button>
+                        ) : null}
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="border-destructive text-destructive hover:bg-destructive/10"
+                          onClick={() => removeExistingMedia(media.id)}
+                        >
+                          Remove
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
               </div>
             </div>
           )}

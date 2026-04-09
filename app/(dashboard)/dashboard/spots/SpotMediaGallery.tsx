@@ -18,6 +18,8 @@ import type { SpotMedia } from '@/types';
 interface GalleryItem {
   id: string;
   src: string;
+  posterSrc: string | null;
+  isDefault: boolean;
   type: 'image' | 'video';
 }
 
@@ -46,6 +48,8 @@ const toGalleryItem = (mediaItem: SpotMedia): GalleryItem | null => {
     return {
       id: mediaItem.id,
       src: source,
+      posterSrc: null,
+      isDefault: mediaItem.isDefaultMedia,
       type: 'image',
     };
   }
@@ -58,6 +62,8 @@ const toGalleryItem = (mediaItem: SpotMedia): GalleryItem | null => {
   return {
     id: mediaItem.id,
     src: source,
+    posterSrc: mediaItem.videoThumbnailUrl,
+    isDefault: mediaItem.isDefaultMedia,
     type: 'video',
   };
 };
@@ -69,7 +75,17 @@ export default function SpotMediaGallery({ media, spotTitle }: SpotMediaGalleryP
   const galleryItems = useMemo(
     () =>
       media
-        .toSorted((left, right) => left.displayOrder - right.displayOrder)
+        .toSorted((left, right) => {
+          if (left.isDefaultMedia && !right.isDefaultMedia) {
+            return -1;
+          }
+
+          if (!left.isDefaultMedia && right.isDefaultMedia) {
+            return 1;
+          }
+
+          return left.displayOrder - right.displayOrder;
+        })
         .map(toGalleryItem)
         .filter(Boolean) as GalleryItem[],
     [media]
@@ -138,7 +154,10 @@ export default function SpotMediaGallery({ media, spotTitle }: SpotMediaGalleryP
                   ) : (
                     <video
                       controls
+                      muted
+                      playsInline
                       preload="metadata"
+                      poster={item.posterSrc ?? undefined}
                       className="aspect-16/10 h-full w-full bg-black object-cover sm:aspect-video"
                       aria-label={`${spotTitle} video ${index + 1}`}
                     >
@@ -189,9 +208,15 @@ export default function SpotMediaGallery({ media, spotTitle }: SpotMediaGalleryP
                       loading="lazy"
                     />
                   ) : (
-                    <div className="flex aspect-video items-center justify-center bg-muted text-sm font-medium text-muted-foreground">
-                      Video {index + 1}
-                    </div>
+                    <video
+                      src={item.src}
+                      muted
+                      playsInline
+                      preload="metadata"
+                      poster={item.posterSrc ?? undefined}
+                      className="aspect-video h-full w-full object-cover"
+                      aria-label={`${spotTitle} video thumbnail ${index + 1}`}
+                    />
                   )}
                 </button>
               );

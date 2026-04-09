@@ -196,6 +196,9 @@ export default function MyBookingsPanel({
   const [extensionHours, setExtensionHours] = useState<number>(1);
   const [isExtending, setIsExtending] = useState<boolean>(false);
   const [extensionError, setExtensionError] = useState<string | null>(null);
+  const [cancelBookingId, setCancelBookingId] = useState<string | null>(null);
+  const [isCanceling, setIsCanceling] = useState<boolean>(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [activeTab, setActiveTab] = useState<BookingTab>('active');
   const currentUserAvatarUrl =
@@ -368,15 +371,18 @@ export default function MyBookingsPanel({
 
   async function handleInviteMembers(bookingId: string): Promise<void> {
     const rawInput = inviteInputs[bookingId] ?? '';
-    const memberIds = rawInput
+    const inviteTokens = rawInput
       .split(/[\s,]+/)
       .map((value) => value.trim())
       .filter((value) => value.length > 0);
 
-    if (memberIds.length === 0) {
+    const memberIds = inviteTokens.filter((value) => !value.includes('@'));
+    const inviteEmails = inviteTokens.filter((value) => value.includes('@'));
+
+    if (memberIds.length === 0 && inviteEmails.length === 0) {
       showToast({
-        title: 'Member IDs required',
-        description: 'Add at least one member UUID to invite.',
+        title: 'Invite details required',
+        description: 'Add at least one member email or UUID to invite.',
         variant: 'warning',
       });
       return;
@@ -387,7 +393,7 @@ export default function MyBookingsPanel({
       const response = await fetch(`/api/bookings/${bookingId}/members`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ memberIds }),
+        body: JSON.stringify({ memberIds, inviteEmails }),
       });
       const payload = (await response.json()) as ApiResponse<BookingMember[]> | ApiError;
 
@@ -441,6 +447,73 @@ export default function MyBookingsPanel({
     setExtensionBookingId(null);
     setExtensionHours(1);
     setExtensionError(null);
+  }
+
+  function openCancelDialog(bookingId: string): void {
+    const bookingRow = activeRows.find((row) => row.booking.id === bookingId);
+    if (!bookingRow || !['pending_approval', 'reserved'].includes(bookingRow.effectiveStatus)) {
+      return;
+    }
+
+    setCancelBookingId(bookingId);
+    setCancelError(null);
+  }
+
+  function closeCancelDialog(): void {
+    if (isCanceling) {
+      return;
+    }
+
+    setCancelBookingId(null);
+    setCancelError(null);
+  }
+
+  async function handleConfirmCancel(): Promise<void> {
+    if (!cancelBookingId) {
+      return;
+    }
+
+    setIsCanceling(true);
+    setCancelError(null);
+
+    try {
+      const response = await fetch(`/api/bookings/${cancelBookingId}/cancel`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+
+      const payload = (await response.json()) as ApiResponse<Booking> | ApiError;
+
+      if (!response.ok) {
+        const message = parseErrorMessage(payload, 'Unable to cancel booking right now.');
+        setCancelError(message);
+        showToast({
+          title: 'Cancel failed',
+          description: message,
+          variant: 'error',
+        });
+        return;
+      }
+
+      showToast({
+        title: 'Booking canceled',
+        description: 'Your booking was canceled successfully.',
+        variant: 'success',
+      });
+
+      closeCancelDialog();
+      await loadBookings();
+    } catch {
+      const message = 'Unable to cancel booking right now.';
+      setCancelError(message);
+      showToast({
+        title: 'Cancel failed',
+        description: message,
+        variant: 'error',
+      });
+    } finally {
+      setIsCanceling(false);
+    }
   }
 
   async function handleConfirmExtension(): Promise<void> {
@@ -564,6 +637,17 @@ export default function MyBookingsPanel({
           </Button>
         ) : null}
 
+        {['pending_approval', 'reserved'].includes(row.effectiveStatus) ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => openCancelDialog(row.booking.id)}
+          >
+            Cancel Booking
+          </Button>
+        ) : null}
+
         {row.booking.bookingType === 'group' ? (
           <>
             <div className="flex flex-wrap gap-2">
@@ -583,7 +667,7 @@ export default function MyBookingsPanel({
                     }))
                   }
                   className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-                  placeholder="Member UUIDs (comma or space separated)"
+                  placeholder="Member emails and/or UUIDs (comma or space separated)"
                 />
                 <Button
                   type="button"
@@ -788,6 +872,43 @@ export default function MyBookingsPanel({
               {isExtending
                 ? 'Extending...'
                 : `Use ${extensionSpot?.extensionTicketCost ?? 0} ticket${(extensionSpot?.extensionTicketCost ?? 0) === 1 ? '' : 's'} to extend`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(cancelBookingId)} onOpenChange={(open) => !open && closeCancelDialog()}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Cancel Booking</DialogTitle>
+            <DialogDescription>
+              This will release your reserved slot. This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+
+          {cancelError ? (
+            <Alert className="border-destructive/40 bg-destructive/10">
+              <AlertTitle>Unable to cancel booking</AlertTitle>
+              <AlertDescription>{cancelError}</AlertDescription>
+            </Alert>
+          ) : null}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={closeCancelDialog}
+              disabled={isCanceling}
+            >
+              Keep Booking
+            </Button>
+            <Button
+              type="button"
+              variant="default"
+              onClick={() => void handleConfirmCancel()}
+              disabled={isCanceling || !cancelBookingId}
+            >
+              {isCanceling ? 'Canceling...' : 'Confirm Cancel'}
             </Button>
           </DialogFooter>
         </DialogContent>

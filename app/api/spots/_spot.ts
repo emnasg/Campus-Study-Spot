@@ -28,10 +28,12 @@ export interface SpotMediaRow {
   spot_id: string;
   storage_path: string;
   signed_url?: string;
+  video_thumbnail_url?: string | null;
   media_provider?: 'supabase' | 'cloudinary';
   cloudinary_public_id?: string | null;
   optimized_variants?: SpotMedia['optimizedVariants'];
   media_type: string;
+  is_default_media?: boolean;
   display_order: number;
   uploaded_by: string;
   created_at: string;
@@ -45,10 +47,12 @@ export function toSpotMedia(row: SpotMediaRow): SpotMedia {
     spotId: row.spot_id,
     storagePath: row.storage_path,
     signedUrl: row.signed_url,
+    videoThumbnailUrl: row.video_thumbnail_url ?? null,
     provider: row.media_provider ?? 'supabase',
     cloudinaryPublicId: row.cloudinary_public_id ?? null,
     optimizedVariants: row.optimized_variants ?? null,
     mediaType: row.media_type as SpotMedia['mediaType'],
+    isDefaultMedia: row.is_default_media ?? false,
     displayOrder: row.display_order,
     uploadedBy: row.uploaded_by,
     createdAt: row.created_at,
