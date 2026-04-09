@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
-import PlanAndTicketsClient from './PlanAndTicketsClient';
+import { redirect } from 'next/navigation';
 
 export const metadata: Metadata = {
-  title: 'Dashboard | Plan And Tickets',
-  description: 'Manage your plan status and ticket balance for booking extensions.',
+  title: 'Profile | Subscription Details',
+  description: 'Plan and ticket details are available in Profile settings.',
 };
 
 export default function PlanAndTicketsPage(): React.ReactElement {
-  return <PlanAndTicketsClient />;
+  redirect('/profile#subscription-details');
 }

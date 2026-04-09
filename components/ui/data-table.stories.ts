@@ -52,7 +52,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'Usage examples:\n\n1. Use sortable headers with aria-sort for accessibility.\n2. Toggle column visibility from the Columns menu.\n3. Provide a stable tableId to persist visibility preferences in localStorage.',
+          'Usage examples:\n\n1. Search users by name or email and open Filters for role/plan and column controls.\n2. Use sortable headers with aria-sort for accessibility.\n3. Toggle column visibility from the Filters panel.\n4. Navigate pages with Previous/Next controls.\n5. Confirm role promotions/demotions before submitting.',
       },
     },
   },

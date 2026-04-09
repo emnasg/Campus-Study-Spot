@@ -16,7 +16,7 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -27,15 +27,44 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import AiRecommendationsPanel from '@/components/recommendations/AiRecommendationsPanel';
 import { isAdminUser } from '@/lib/auth/roles';
 import { adminDashboardNavItems } from '@/lib/navigation/admin-dashboard';
 import { studentDashboardNavItems } from '@/lib/navigation/student-dashboard';
+import { Badge } from '@/components/ui/badge';
 import { useAuth } from './AuthProvider';
 
 type AdminViewMode = 'admin' | 'student';
 
 const ADMIN_VIEW_MODE_KEY = 'campus-admin-view-mode';
+const ADMIN_VIEW_MODE_EVENT = 'admin-view-mode-updated';
+
+const getAdminViewModeSnapshot = (): AdminViewMode => {
+  if (typeof window === 'undefined') {
+    return 'admin';
+  }
+
+  return window.localStorage.getItem(ADMIN_VIEW_MODE_KEY) === 'student' ? 'student' : 'admin';
+};
+
+const subscribeAdminViewMode = (onStoreChange: () => void): (() => void) => {
+  if (typeof window === 'undefined') {
+    return () => undefined;
+  }
+
+  const handleChange = (): void => {
+    onStoreChange();
+  };
+
+  window.addEventListener('storage', handleChange);
+  window.addEventListener(ADMIN_VIEW_MODE_EVENT, handleChange);
+
+  return () => {
+    window.removeEventListener('storage', handleChange);
+    window.removeEventListener(ADMIN_VIEW_MODE_EVENT, handleChange);
+  };
+};
 
 const setAdminViewModeCookie = (mode: AdminViewMode): void => {
   document.cookie = `${ADMIN_VIEW_MODE_KEY}=${mode}; path=/; max-age=2592000; samesite=lax`;
@@ -54,15 +83,13 @@ const marketingNavItems = [
 
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [adminViewMode, setAdminViewMode] = useState<AdminViewMode>(() => {
-    if (typeof window === 'undefined') {
-      return 'admin';
-    }
-
-    return window.localStorage.getItem(ADMIN_VIEW_MODE_KEY) === 'student' ? 'student' : 'admin';
-  });
+  const adminViewMode = useSyncExternalStore<AdminViewMode>(
+    subscribeAdminViewMode,
+    getAdminViewModeSnapshot,
+    () => 'admin'
+  );
   const router = useRouter();
-  const { user, loading, hasSubscription, subscriptionPlan, signOut } = useAuth();
+  const { user, loading, hasSubscription, subscriptionPlan, ticketBalance, signOut } = useAuth();
   const isAdmin = user ? isAdminUser(user) : false;
   const isStudent = user ? !isAdmin : false;
   const resolvedAdminViewMode: AdminViewMode = isAdmin ? adminViewMode : 'admin';
@@ -70,6 +97,13 @@ export default function Navbar() {
   const isStudentExperience = isStudent || isAdminViewingAsStudent;
   const showUpgradeCta = isStudent && subscriptionPlan === 'free';
   const isPremiumUser = isStudentExperience && subscriptionPlan === 'premium';
+  const displayedTicketBalance = Number.isFinite(ticketBalance) ? ticketBalance : 0;
+  const avatarUrl =
+    typeof user?.user_metadata?.avatar_url === 'string' ? user.user_metadata.avatar_url : null;
+  const avatarFallback =
+    typeof user?.email === 'string' && user.email.length > 0
+      ? user.email.charAt(0).toUpperCase()
+      : 'U';
 
   const desktopLinks = loading
     ? []
@@ -99,6 +133,7 @@ export default function Navbar() {
 
   const handleSignOut = async (): Promise<void> => {
     window.localStorage.removeItem(ADMIN_VIEW_MODE_KEY);
+    window.dispatchEvent(new Event(ADMIN_VIEW_MODE_EVENT));
     clearAdminViewModeCookie();
     await signOut();
     setMobileMenuOpen(false);
@@ -109,67 +144,88 @@ export default function Navbar() {
 
     if (isAdminViewingAsStudent) {
       window.localStorage.setItem(ADMIN_VIEW_MODE_KEY, 'admin');
+      window.dispatchEvent(new Event(ADMIN_VIEW_MODE_EVENT));
       setAdminViewModeCookie('admin');
-      setAdminViewMode('admin');
       setMobileMenuOpen(false);
       router.push('/admin/dashboard');
       return;
     }
 
     window.localStorage.setItem(ADMIN_VIEW_MODE_KEY, 'student');
+    window.dispatchEvent(new Event(ADMIN_VIEW_MODE_EVENT));
     setAdminViewModeCookie('student');
-    setAdminViewMode('student');
     setMobileMenuOpen(false);
     router.push('/dashboard');
   };
 
   const renderAccountMenu = (align: 'start' | 'end'): React.ReactElement => (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label="Open account menu"
-          className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-muted text-foreground transition-colors hover:bg-muted/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+    <div className="inline-flex items-center gap-2">
+      {isStudentExperience ? (
+        <Link
+          href="/profile#subscription-details"
+          aria-label={`View ticket balance: ${displayedTicketBalance} tickets`}
+          className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
         >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.8}
-            className="h-5 w-5"
+          <Badge variant="secondary" className="inline-flex items-center gap-1">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.8}
+              className="h-3.5 w-3.5"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M4 7.5a2.5 2.5 0 0 1 2.5-2.5h11A2.5 2.5 0 0 1 20 7.5v9A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5v-9Z"
+              />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M8 9.5h8M8 13h8" />
+            </svg>
+            <span>{displayedTicketBalance}</span>
+          </Badge>
+        </Link>
+      ) : null}
+
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label="Open account menu"
+            className="rounded-full text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
           >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M15.75 6.75a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.5 20.25a7.5 7.5 0 1 1 15 0"
-            />
-          </svg>
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align={align} className="w-64">
-        <DropdownMenuLabel className="truncate px-2 py-1 text-xs text-muted-foreground">
-          {user?.email ?? 'Signed in'}
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link href="/profile">Profile Settings</Link>
-        </DropdownMenuItem>
-        {isAdmin && (
-          <DropdownMenuItem onSelect={handleAdminViewToggle}>
-            {isAdminViewingAsStudent ? 'Go to Admin Dashboard' : 'View as Student'}
+            <Avatar className="h-8 w-8 bg-muted transition-colors hover:bg-muted/80">
+              {avatarUrl ? (
+                <AvatarImage src={avatarUrl} alt="Profile avatar" className="object-cover" />
+              ) : null}
+              <AvatarFallback>{avatarFallback}</AvatarFallback>
+            </Avatar>
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align={align} className="w-64 bg-background text-foreground">
+          <DropdownMenuLabel className="truncate px-2 py-1 text-xs text-muted-foreground">
+            {user?.email ?? 'Signed in'}
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem asChild>
+            <Link href="/profile">Profile Settings</Link>
           </DropdownMenuItem>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onSelect={() => {
-            void handleSignOut();
-          }}
-        >
-          Log out
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          {isAdmin && (
+            <DropdownMenuItem onSelect={handleAdminViewToggle}>
+              {isAdminViewingAsStudent ? 'Go to Admin Dashboard' : 'View as Student'}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={() => {
+              void handleSignOut();
+            }}
+          >
+            Log out
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   );
 
   return (

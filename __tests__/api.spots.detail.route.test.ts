@@ -15,6 +15,8 @@ const mockSpotUpdateSingle = vi.fn();
 const mockMediaOrder = vi.fn();
 const mockMediaEq = vi.fn();
 const mockMediaSelect = vi.fn();
+const mockStorageFrom = vi.fn();
+const mockCreateSignedUrl = vi.fn();
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => ({
@@ -22,7 +24,15 @@ vi.mock('@/lib/supabase/server', () => ({
       getUser: mockGetUser,
     },
     from: mockFrom,
+    storage: {
+      from: mockStorageFrom,
+    },
   })),
+}));
+
+vi.mock('@/lib/media/cloudinary', () => ({
+  isCloudinaryConfigured: vi.fn(() => false),
+  buildImageVariantUrls: vi.fn(),
 }));
 
 const spotId = '11111111-1111-1111-1111-111111111111';
@@ -38,6 +48,9 @@ const spotRow = {
   spot_type: 'standard',
   experience_features: [],
   restrictions: ['No food'],
+  allowed_booking_mode: 'both',
+  default_booking_hours: 1,
+  max_booking_hours: 2,
   extension_allowed: true,
   extension_ticket_cost: 2,
   open_from: '08:00:00',
@@ -78,6 +91,16 @@ describe('app/api/spots/[id] route', () => {
 
     mockMediaEq.mockReturnValue({ order: mockMediaOrder });
     mockMediaSelect.mockReturnValue({ eq: mockMediaEq });
+    mockStorageFrom.mockReturnValue({
+      createSignedUrl: mockCreateSignedUrl,
+    });
+    mockCreateSignedUrl.mockResolvedValue({
+      data: {
+        signedUrl:
+          'https://project-campus.supabase.co/storage/v1/object/sign/spot-media/image-1.png',
+      },
+      error: null,
+    });
 
     mockFrom.mockImplementation((table: string) => {
       if (table === 'spots') {
@@ -122,9 +145,15 @@ describe('app/api/spots/[id] route', () => {
     expect(body.data.title).toBe('Library Quiet Pod');
     expect(body.data.spotType).toBe('standard');
     expect(body.data.extensionTicketCost).toBe(2);
+    expect(body.data.allowedBookingMode).toBe('both');
+    expect(body.data.defaultBookingHours).toBe(1);
+    expect(body.data.maxBookingHours).toBe(2);
     expect(body.data.capacity).toBe(4);
     expect(body.data.media).toHaveLength(1);
     expect(body.data.media[0].mediaType).toBe('image');
+    expect(body.data.media[0].signedUrl).toBe(
+      'https://project-campus.supabase.co/storage/v1/object/sign/spot-media/image-1.png'
+    );
   });
 
   it('returns 404 when spot not found', async () => {

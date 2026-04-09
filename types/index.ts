@@ -24,6 +24,7 @@ export interface ExampleItem {
 }
 
 export type SpotType = 'standard' | 'premium';
+export type SpotBookingMode = 'solo' | 'group' | 'both';
 export type SpotStatus =
   | 'draft'
   | 'available'
@@ -73,6 +74,9 @@ export interface Spot {
   spotType: SpotType;
   experienceFeatures: string[];
   restrictions: string[];
+  allowedBookingMode: SpotBookingMode;
+  defaultBookingHours: number;
+  maxBookingHours: number;
   extensionAllowed: boolean;
   extensionTicketCost: number;
   openFrom: string;

@@ -149,8 +149,12 @@ This is a categorized checklist of stretch goals — things worth building beyon
 
 > These build on top of the mandatory admin dashboard requirement.
 
-- [ ] **User management interface** — paginated, searchable, filterable table of all users; admin can view profile details, subscription status, and account creation date
-- [ ] **Role assignment UI** — admin can promote a regular user to admin or demote an admin from within the dashboard (with confirmation)
+- [x] **User management interface** — paginated, searchable, filterable table of all users; admin can view profile details, subscription status, and account creation date
+	Completed: Enhanced the admin dashboard users table with query search, a dedicated Filters button (with role/plan controls), client-side pagination, consistent Current user badge styling, and profile detail dialogs that include subscription status and account creation date.
+	How it works: `components/ui/data-table.tsx` now provides search/filter controls, page-size and paging navigation, and a "View profile" modal per row; `app/(admin)/admin/dashboard/page.tsx` surfaces this as a dedicated User Management section.
+- [x] **Role assignment UI** — admin can promote a regular user to admin or demote an admin from within the dashboard (with confirmation)
+	Completed: Added explicit confirmation dialogs before role promotions/demotions in the admin users table actions.
+	How it works: Role action buttons now open a confirmation dialog in `components/ui/data-table.tsx`, and confirmed submits invoke the existing secure server action in `app/(admin)/admin/dashboard/page.tsx` to update auth and profile roles.
 - [ ] **Content moderation queue** — admin can review, approve, or remove user-generated content that has been flagged
 - [ ] **Audit log** — immutable, append-only log of significant admin and system actions (role changes, deletions, login attempts) viewable in the admin dashboard
 - [ ] **Data export** — admin can export user data or application data as CSV or JSON directly from the dashboard

@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { ReactElement } from 'react';
 
@@ -11,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { ApiError, ApiResponse, Spot, SpotStatus, SpotType } from '@/types';
+import { formatTimeForDisplay, isWithinOperatingHoursNow } from '@/lib/utils/operating-hours';
 
 type LoadState = 'loading' | 'success' | 'error';
 export type SpotListSurfaceScenario = 'live' | 'loading' | 'success' | 'empty' | 'error';
@@ -151,6 +153,41 @@ export interface SpotListSurfaceProps {
   onPrimaryAction?: () => void;
 }
 
+const getSpotCardImageSrc = (spot: Spot): string | null => {
+  const firstImage = spot.media.find((media) => media.mediaType === 'image');
+
+  if (!firstImage) {
+    return null;
+  }
+
+  return (
+    firstImage.optimizedVariants?.card.webp ??
+    firstImage.optimizedVariants?.card.avif ??
+    firstImage.signedUrl ??
+    null
+  );
+};
+
+function getEffectiveStatusDisplay(spot: Spot): {
+  label: string;
+  badgeVariant: 'default' | 'secondary';
+} {
+  const isOutsideOperatingHours =
+    spot.status === 'available' && !isWithinOperatingHoursNow(spot.openFrom, spot.openUntil);
+
+  if (isOutsideOperatingHours) {
+    return {
+      label: `Opens ${formatTimeForDisplay(spot.openFrom)}`,
+      badgeVariant: 'secondary',
+    };
+  }
+
+  return {
+    label: spotStatusLabels[spot.status],
+    badgeVariant: 'secondary',
+  };
+}
+
 export default function SpotListSurface({
   scenario = 'live',
   spots: scenarioSpots,
@@ -166,6 +203,9 @@ export default function SpotListSurface({
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [errorMessage, setErrorMessage] = useState('');
   const [filters, setFilters] = useState<SpotFilters>(() => parseSpotFilters(searchParams));
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+  const filterDropdownRef = useRef<HTMLDivElement | null>(null);
 
   const updateUrlFilters = useCallback(
     (nextFilters: SpotFilters) => {
@@ -257,6 +297,45 @@ export default function SpotListSurface({
     };
   }, [filters, isLive]);
 
+  useEffect(() => {
+    if (!showFilters) {
+      return;
+    }
+
+    const handlePointerOutside = (event: MouseEvent | TouchEvent): void => {
+      if (!filterDropdownRef.current) {
+        return;
+      }
+
+      const target = event.target;
+      if (target instanceof Node && !filterDropdownRef.current.contains(target)) {
+        setShowFilters(false);
+      }
+    };
+
+    const handleScrollClose = (): void => {
+      setShowFilters(false);
+    };
+
+    const handleEscapeClose = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        setShowFilters(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handlePointerOutside);
+    document.addEventListener('touchstart', handlePointerOutside);
+    window.addEventListener('scroll', handleScrollClose, { passive: true });
+    window.addEventListener('keydown', handleEscapeClose);
+
+    return () => {
+      document.removeEventListener('mousedown', handlePointerOutside);
+      document.removeEventListener('touchstart', handlePointerOutside);
+      window.removeEventListener('scroll', handleScrollClose);
+      window.removeEventListener('keydown', handleEscapeClose);
+    };
+  }, [showFilters]);
+
   const availableRestrictions = useMemo(() => {
     const uniqueRestrictions = new Set<string>();
     for (const spot of spots) {
@@ -275,87 +354,141 @@ export default function SpotListSurface({
         ? 'error'
         : 'success';
 
-  const viewSpots = isLive ? spots : scenario === 'success' ? (scenarioSpots ?? []) : [];
+  const viewSpots = useMemo(
+    () => (isLive ? spots : scenario === 'success' ? (scenarioSpots ?? []) : []),
+    [isLive, scenario, scenarioSpots, spots]
+  );
 
   const viewErrorMessage = isLive
     ? errorMessage
     : (scenarioErrorMessage ?? 'Unable to load study spots right now.');
 
+  const searchedSpots = useMemo(() => {
+    const normalizedQuery = searchQuery.trim().toLowerCase();
+    if (!normalizedQuery) {
+      return viewSpots;
+    }
+
+    return viewSpots.filter((spot) => {
+      const title = spot.title.toLowerCase();
+      const location = spot.location.toLowerCase();
+      return title.includes(normalizedQuery) || location.includes(normalizedQuery);
+    });
+  }, [searchQuery, viewSpots]);
+
+  const hasSearchQuery = searchQuery.trim().length > 0;
+
   return (
     <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>Filter Study Spots</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div>
-            <p className="mb-2 text-sm font-semibold">Spot Type</p>
-            <div className="flex flex-wrap gap-2">
-              {(Object.keys(spotTypeLabels) as SpotType[]).map((spotType) => (
-                <Button
-                  key={spotType}
-                  size="sm"
-                  variant={filters.spotType === spotType ? 'default' : 'outline'}
-                  onClick={() => handleSpotTypeToggle(spotType)}
-                >
-                  {spotTypeLabels[spotType]}
-                </Button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <p className="mb-2 text-sm font-semibold">Status</p>
-            <div className="flex flex-wrap gap-2">
-              {(Object.keys(spotStatusLabels) as SpotStatus[]).map((status) => (
-                <Button
-                  key={status}
-                  size="sm"
-                  variant={filters.status === status ? 'default' : 'outline'}
-                  onClick={() => handleStatusToggle(status)}
-                >
-                  {spotStatusLabels[status]}
-                </Button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="open-at-time" className="mb-2 block text-sm font-semibold">
-              Open At
-            </label>
-            <input
-              id="open-at-time"
-              type="time"
-              value={filters.time ? filters.time.slice(0, 5) : ''}
-              onChange={(event) => handleTimeChange(event.target.value)}
-              className="w-full rounded border border-input bg-background px-3 py-2 text-sm"
-            />
-          </div>
-
-          {availableRestrictions.length > 0 && (
-            <div>
-              <p className="mb-2 text-sm font-semibold">Restrictions</p>
-              <div className="flex flex-wrap gap-2">
-                {availableRestrictions.map((restriction) => (
-                  <Button
-                    key={restriction}
-                    size="sm"
-                    variant={filters.restrictions.includes(restriction) ? 'default' : 'outline'}
-                    onClick={() => handleRestrictionToggle(restriction)}
-                  >
-                    {formatTagLabel(restriction)}
-                  </Button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <Button variant="secondary" className="w-full" onClick={handleResetFilters}>
-            Reset Filters
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="w-full sm:flex-1">
+          <label htmlFor="spot-search" className="sr-only">
+            Search spots by title or location
+          </label>
+          <input
+            id="spot-search"
+            type="search"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder="Search by title or location"
+            className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+          />
+        </div>
+        <div className="relative shrink-0" ref={filterDropdownRef}>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full sm:w-auto"
+            onClick={() => setShowFilters((current) => !current)}
+            aria-expanded={showFilters}
+            aria-controls="spot-filter-panel"
+          >
+            {showFilters ? 'Hide Filters' : 'Show Filters'}
           </Button>
-        </CardContent>
-      </Card>
+
+          {showFilters && (
+            <Card
+              id="spot-filter-panel"
+              data-testid="filter-panel"
+              className="absolute right-0 top-full z-20 mt-2 w-[min(24rem,calc(100vw-2rem))] border border-border/90 shadow-xl"
+            >
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base">Filter Study Spots</CardTitle>
+              </CardHeader>
+              <CardContent className="max-h-80 space-y-4 overflow-y-auto pb-4">
+                <div>
+                  <p className="mb-2 text-sm font-semibold">Spot Type</p>
+                  <div className="flex flex-wrap gap-2">
+                    {(Object.keys(spotTypeLabels) as SpotType[]).map((spotType) => (
+                      <Button
+                        key={spotType}
+                        size="sm"
+                        variant={filters.spotType === spotType ? 'default' : 'outline'}
+                        onClick={() => handleSpotTypeToggle(spotType)}
+                      >
+                        {spotTypeLabels[spotType]}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="mb-2 text-sm font-semibold">Status</p>
+                  <div className="flex flex-wrap gap-2">
+                    {(Object.keys(spotStatusLabels) as SpotStatus[]).map((status) => (
+                      <Button
+                        key={status}
+                        size="sm"
+                        variant={filters.status === status ? 'default' : 'outline'}
+                        onClick={() => handleStatusToggle(status)}
+                      >
+                        {spotStatusLabels[status]}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="open-at-time" className="mb-2 block text-sm font-semibold">
+                    Open At
+                  </label>
+                  <input
+                    id="open-at-time"
+                    type="time"
+                    value={filters.time ? filters.time.slice(0, 5) : ''}
+                    onChange={(event) => handleTimeChange(event.target.value)}
+                    className="w-full rounded border border-input bg-background px-3 py-2 text-sm"
+                  />
+                </div>
+
+                {availableRestrictions.length > 0 && (
+                  <div>
+                    <p className="mb-2 text-sm font-semibold">Restrictions</p>
+                    <div className="flex flex-wrap gap-2">
+                      {availableRestrictions.map((restriction) => (
+                        <Button
+                          key={restriction}
+                          size="sm"
+                          variant={
+                            filters.restrictions.includes(restriction) ? 'default' : 'outline'
+                          }
+                          onClick={() => handleRestrictionToggle(restriction)}
+                        >
+                          {formatTagLabel(restriction)}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <Button variant="secondary" className="w-full" onClick={handleResetFilters}>
+                  Reset Filters
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </div>
 
       {viewLoadState === 'loading' && (
         <div
@@ -381,7 +514,7 @@ export default function SpotListSurface({
         </Alert>
       )}
 
-      {viewLoadState === 'success' && viewSpots.length === 0 && (
+      {viewLoadState === 'success' && searchedSpots.length === 0 && (
         <Card>
           <CardHeader>
             <div
@@ -390,10 +523,13 @@ export default function SpotListSurface({
             >
               <div className="h-10 w-10 rounded-full bg-primary/15" />
             </div>
-            <CardTitle>No study spots available</CardTitle>
+            <CardTitle>
+              {hasSearchQuery ? 'No matching spots found' : 'No study spots available'}
+            </CardTitle>
             <CardDescription>
-              We cannot find any active spots right now. Refresh the list to check for newly posted
-              Standard or Premium spots.
+              {hasSearchQuery
+                ? 'Try a different title or location keyword, or adjust filters.'
+                : 'We cannot find any active spots right now. Refresh the list to check for newly posted Standard or Premium spots.'}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -402,80 +538,101 @@ export default function SpotListSurface({
         </Card>
       )}
 
-      {viewLoadState === 'success' && viewSpots.length > 0 && (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {viewSpots.map((spot) => (
-            <Link
-              key={spot.id}
-              href={`/dashboard/spots/${spot.id}`}
-              className="transition hover:opacity-80"
-            >
-              <Card className="h-full transition hover:shadow-lg">
-                <CardContent className="p-5">
-                  <div className="flex items-start justify-between gap-3">
+      {viewLoadState === 'success' && searchedSpots.length > 0 && (
+        <div
+          className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
+          data-testid="spot-grid"
+        >
+          {searchedSpots.map((spot) => {
+            const cardImageSrc = getSpotCardImageSrc(spot);
+            const effectiveStatus = getEffectiveStatusDisplay(spot);
+
+            return (
+              <Link
+                key={spot.id}
+                href={`/dashboard/spots/${spot.id}`}
+                className="transition hover:opacity-80"
+              >
+                <Card className="h-full overflow-hidden transition hover:shadow-lg">
+                  {cardImageSrc ? (
+                    <Image
+                      src={cardImageSrc}
+                      alt={`${spot.title} preview image`}
+                      width={640}
+                      height={360}
+                      className="h-48 w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-48 w-full items-center justify-center bg-muted text-sm text-muted-foreground">
+                      No image available
+                    </div>
+                  )}
+                  <CardContent className="space-y-3 px-4 pb-4 pt-6 sm:p-5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h3 className="text-lg font-semibold text-foreground">{spot.title}</h3>
+                        <p className="mt-1 text-sm text-muted-foreground">{spot.location}</p>
+                      </div>
+                      <Badge variant="secondary" className="font-medium">
+                        Capacity {spot.capacity}
+                      </Badge>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <Badge>{spotTypeLabels[spot.spotType]}</Badge>
+                      <Badge variant={effectiveStatus.badgeVariant}>{effectiveStatus.label}</Badge>
+                    </div>
+
                     <div>
-                      <h3 className="text-lg font-semibold text-foreground">{spot.title}</h3>
-                      <p className="mt-1 text-sm text-muted-foreground">{spot.location}</p>
-                    </div>
-                    <Badge variant="secondary" className="font-medium">
-                      Capacity {spot.capacity}
-                    </Badge>
-                  </div>
-
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    <Badge>{spotTypeLabels[spot.spotType]}</Badge>
-                    <Badge variant="secondary">{spotStatusLabels[spot.status]}</Badge>
-                  </div>
-
-                  <div className="mt-5">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                      Feature Tags
-                    </p>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {spot.experienceFeatures.length > 0 ? (
-                        spot.experienceFeatures.map((feature) => (
-                          <Badge
-                            key={`${spot.id}-feature-${feature}`}
-                            variant="secondary"
-                            className="font-medium"
-                          >
-                            {formatTagLabel(feature)}
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        Feature Tags
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {spot.experienceFeatures.length > 0 ? (
+                          spot.experienceFeatures.map((feature) => (
+                            <Badge
+                              key={`${spot.id}-feature-${feature}`}
+                              variant="secondary"
+                              className="font-medium"
+                            >
+                              {formatTagLabel(feature)}
+                            </Badge>
+                          ))
+                        ) : (
+                          <Badge variant="outline" className="text-muted-foreground">
+                            None
                           </Badge>
-                        ))
-                      ) : (
-                        <Badge variant="outline" className="text-muted-foreground">
-                          None
-                        </Badge>
-                      )}
+                        )}
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="mt-4">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                      Restrictions
-                    </p>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {spot.restrictions.length > 0 ? (
-                        spot.restrictions.map((restriction) => (
-                          <Badge
-                            key={`${spot.id}-restriction-${restriction}`}
-                            variant="outline"
-                            className="font-medium"
-                          >
-                            {formatTagLabel(restriction)}
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        Restrictions
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {spot.restrictions.length > 0 ? (
+                          spot.restrictions.map((restriction) => (
+                            <Badge
+                              key={`${spot.id}-restriction-${restriction}`}
+                              variant="outline"
+                              className="font-medium"
+                            >
+                              {formatTagLabel(restriction)}
+                            </Badge>
+                          ))
+                        ) : (
+                          <Badge variant="outline" className="text-muted-foreground">
+                            None
                           </Badge>
-                        ))
-                      ) : (
-                        <Badge variant="outline" className="text-muted-foreground">
-                          None
-                        </Badge>
-                      )}
+                        )}
+                      </div>
                     </div>
-                  </div>
-                </CardContent>
-              </Card>
-            </Link>
-          ))}
+                  </CardContent>
+                </Card>
+              </Link>
+            );
+          })}
         </div>
       )}
     </div>

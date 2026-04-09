@@ -10,7 +10,7 @@ and booking fairness with simple, transparent rules.
 
 Two roles exist in the system:
 
-- Student: browse spots, book solo or group sessions, view booking history, upgrade from Free to Premium to access premium spots and premium services, and use tickets to extend eligible bookings.
+- Student: browse spots, book solo or group sessions, review active and historical bookings from My Bookings, upgrade from Free to Premium to access premium spots and premium services, and use tickets to extend eligible bookings.
 - Admin: post and manage spots, set standard or premium type, define premium experience features, set restrictions, and configure extension eligibility and extension ticket cost.
 
 Admins are not a single person. Any approved admin can create spots and manage the spots they posted.
@@ -37,10 +37,10 @@ graph TD
 	C -->|Student| D[Student Dashboard]
 	C -->|Admin| E[Admin Dashboard]
 
+	D --> D0[Home]
 	D --> D1[Browse Spots]
 	D --> D2[My Bookings]
-	D --> D3[Booking History]
-	D --> D4[Plan And Tickets]
+	D --> D3[Pricing]
 
 	E --> E1[Home]
 	E --> E2[Post Spot]
@@ -61,8 +61,8 @@ graph TD
 graph LR
 	S[Student Dashboard] --> S1[Spot List]
 	S --> S2[My Bookings]
-	S --> S3[Booking History]
-	S --> S4[Plan And Tickets]
+	S --> S3[Pricing]
+	S --> S4[Profile Settings: Subscription Details]
 
 	S1 --> S11[Filters: time, type, restrictions]
 	S1 --> S12[Spot Details]
@@ -74,11 +74,16 @@ graph LR
 	S16 --> S17[Pending Until One Member Approves]
 	S17 --> S18[Group Booking Finalized]
 
-	S2 --> S21[Active Booking]
+	S2 --> S20[Tabs: Active and History]
+	S20 --> S21[Active Booking]
 	S21 --> S22[View Booking Status]
 	S21 --> S23{Extension Allowed}
 	S23 -->|Yes| S24[Show Ticket Cost]
 	S24 --> S25[Use Tickets To Extend]
+	S20 --> S26[History Tab: Completed and Past Bookings]
+
+	S3 --> S31[Upgrade to Premium]
+	S4 --> S41[View Plan Status and Ticket Balance]
 ```
 
 ### Student Core Actions
@@ -90,7 +95,7 @@ graph LR
 5. Hard rule: group minimum is 2 total members (captain plus one approver).
 6. Upgrade from Free to Premium when premium access is needed.
 7. Extend eligible bookings using tickets.
-8. View complete booking history at any time.
+8. View complete booking history any time from the My Bookings history tab.
 
 ---
 
@@ -120,12 +125,11 @@ graph LR
 	A4 --> A44[Set Extension Ticket Cost]
 
 	A62 --> A7[Student Navigation Mode]
+	A7 --> A70[Home]
 	A7 --> A71[Browse Spots]
 	A7 --> A72[My Bookings]
-	A7 --> A73[Booking History]
-	A7 --> A74[Plan And Tickets]
-	A7 --> A75[Pricing]
-	A7 --> A76[Go to Admin Dashboard]
+	A7 --> A73[Pricing]
+	A7 --> A74[Go to Admin Dashboard]
 ```
 
 ### Admin Core Actions
@@ -300,7 +304,7 @@ graph TD
 	S8 --> S9
 	S9 --> S10{Need Extension}
 	S10 -->|Yes| S11[Use Tickets To Extend]
-	S10 -->|No| S12[Booking History Updated]
+	S10 -->|No| S12[My Bookings History Tab Updated]
 	S11 --> S12
 ```
 

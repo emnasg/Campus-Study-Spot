@@ -11,6 +11,9 @@ export interface SpotRow {
   spot_type: string;
   experience_features: string[];
   restrictions: string[];
+  allowed_booking_mode: string;
+  default_booking_hours: number;
+  max_booking_hours: number;
   extension_allowed: boolean;
   extension_ticket_cost: number;
   open_from: string;
@@ -66,6 +69,9 @@ export function toSpot(row: SpotRow, mediaRows?: SpotMediaRow[]): Spot {
     spotType: row.spot_type as Spot['spotType'],
     experienceFeatures: row.experience_features,
     restrictions: row.restrictions,
+    allowedBookingMode: row.allowed_booking_mode as Spot['allowedBookingMode'],
+    defaultBookingHours: row.default_booking_hours,
+    maxBookingHours: row.max_booking_hours,
     extensionAllowed: row.extension_allowed,
     extensionTicketCost: row.extension_ticket_cost,
     openFrom: row.open_from,

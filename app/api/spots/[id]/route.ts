@@ -12,8 +12,45 @@ import { z } from 'zod';
 import type { Spot, ApiResponse, ApiError } from '@/types';
 import { createClient } from '@/lib/supabase/server';
 import { isAdminUser } from '@/lib/auth/roles';
+import { buildImageVariantUrls, isCloudinaryConfigured } from '@/lib/media/cloudinary';
 import { isRlsPolicyDenied, logRlsPolicyDenied } from '@/lib/supabase/rls';
-import { toSpot } from '../_spot';
+import { toSpot, type SpotMediaRow } from '../_spot';
+
+async function enrichSpotMediaRows(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  mediaRows: SpotMediaRow[]
+): Promise<SpotMediaRow[]> {
+  if (mediaRows.length === 0) {
+    return [];
+  }
+
+  const cloudinaryEnabled = isCloudinaryConfigured();
+
+  return Promise.all(
+    mediaRows.map(async (mediaRow) => {
+      if (mediaRow.media_provider === 'cloudinary' && mediaRow.cloudinary_public_id) {
+        const variantUrls =
+          mediaRow.optimized_variants ??
+          (cloudinaryEnabled ? buildImageVariantUrls(mediaRow.cloudinary_public_id) : null);
+
+        return {
+          ...mediaRow,
+          optimized_variants: variantUrls,
+          signed_url: mediaRow.signed_url ?? variantUrls?.card.webp,
+        };
+      }
+
+      const { data: signedData } = await supabase.storage
+        .from('spot-media')
+        .createSignedUrl(mediaRow.storage_path, 60 * 60);
+
+      return {
+        ...mediaRow,
+        signed_url: signedData?.signedUrl,
+      };
+    })
+  );
+}
 
 // Reuse spot creation schema for PATCH validation
 const updateSpotSchema = z
@@ -24,6 +61,9 @@ const updateSpotSchema = z
     spotType: z.enum(['standard', 'premium']).optional(),
     experienceFeatures: z.array(z.string()).optional(),
     restrictions: z.array(z.string()).optional(),
+    allowedBookingMode: z.enum(['solo', 'group', 'both']).optional(),
+    defaultBookingHours: z.coerce.number().int().positive().optional(),
+    maxBookingHours: z.coerce.number().int().positive().optional(),
     extensionAllowed: z.boolean().optional(),
     extensionTicketCost: z.coerce.number().int().nonnegative().optional(),
     openFrom: z.string().time().optional(),
@@ -62,6 +102,16 @@ const updateSpotSchema = z
           });
         }
       }
+    }
+
+    const defaultHours = data.defaultBookingHours;
+    const maxHours = data.maxBookingHours;
+    if (defaultHours !== undefined && maxHours !== undefined && defaultHours > maxHours) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['defaultBookingHours'],
+        message: 'Default booking hours must be less than or equal to max booking hours.',
+      });
     }
   });
 
@@ -115,8 +165,13 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       .eq('spot_id', id)
       .order('display_order', { ascending: true });
 
+    const enrichedMediaRows = await enrichSpotMediaRows(
+      supabase,
+      (mediaData || []) as SpotMediaRow[]
+    );
+
     const response: ApiResponse<Spot> = {
-      data: toSpot(data, mediaData || []),
+      data: toSpot(data, enrichedMediaRows),
       message: 'Spot retrieved successfully',
     };
 
@@ -184,6 +239,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       spotType,
       experienceFeatures,
       restrictions,
+      allowedBookingMode,
+      defaultBookingHours,
+      maxBookingHours,
       extensionAllowed,
       extensionTicketCost,
       openFrom,
@@ -197,6 +255,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (spotType !== undefined) updateData.spot_type = spotType;
     if (experienceFeatures !== undefined) updateData.experience_features = experienceFeatures;
     if (restrictions !== undefined) updateData.restrictions = restrictions;
+    if (allowedBookingMode !== undefined) updateData.allowed_booking_mode = allowedBookingMode;
+    if (defaultBookingHours !== undefined) updateData.default_booking_hours = defaultBookingHours;
+    if (maxBookingHours !== undefined) updateData.max_booking_hours = maxBookingHours;
     if (extensionAllowed !== undefined) updateData.extension_allowed = extensionAllowed;
     if (extensionTicketCost !== undefined) updateData.extension_ticket_cost = extensionTicketCost;
     if (openFrom !== undefined) updateData.open_from = openFrom;
@@ -235,8 +296,13 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       .eq('spot_id', id)
       .order('display_order', { ascending: true });
 
+    const enrichedMediaRows = await enrichSpotMediaRows(
+      supabase,
+      (mediaData || []) as SpotMediaRow[]
+    );
+
     const response: ApiResponse<Spot> = {
-      data: toSpot(data, mediaData || []),
+      data: toSpot(data, enrichedMediaRows),
       message: 'Spot updated successfully',
     };
 

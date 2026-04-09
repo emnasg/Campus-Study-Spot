@@ -12,7 +12,7 @@ The following are always free:
 - Browse spot listings.
 - View spot details, restrictions, and status.
 - Book standard spots.
-- View and manage booking history.
+- View and manage booking history from the My Bookings history tab.
 
 ## Premium Access
 
@@ -63,6 +63,10 @@ Student billing/profile should show:
 - Ticket balance.
 - Ticket purchase history.
 
+Navigation note:
+- Pricing is the student top-level entry point for upgrades.
+- Plan and ticket details are surfaced in Profile subscription details.
+
 Admin billing page is not required.
 
 ## Rules Matrix
@@ -73,7 +77,7 @@ Admin billing page is not required.
 | Book premium spot | No | Yes | Requires active Premium subscription |
 | Access premium services | No | Yes | Included with Premium plan |
 | Extend booking when allowed | No | Yes (tickets) | Requires enough tickets for that spot |
-| View booking history | Yes | No | Always available to students |
+| View booking history (My Bookings history tab) | Yes | No | Always available to students |
 
 ## Group Booking Rule Impact On Pricing
 

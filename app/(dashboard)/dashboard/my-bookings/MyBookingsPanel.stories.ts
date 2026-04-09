@@ -11,15 +11,11 @@ const meta = {
     docs: {
       description: {
         component:
-          'Usage examples:\n\n1. Live mode: <MyBookingsPanel />\n2. Prefilled spot: <MyBookingsPanel selectedSpotId="..." />\n3. Empty preview: <MyBookingsPanel scenario="empty" />',
+          'Usage examples:\n\n1. Live mode: <MyBookingsPanel />\n2. Empty preview: <MyBookingsPanel scenario="empty" />',
       },
     },
   },
   argTypes: {
-    selectedSpotId: {
-      control: { type: 'text' },
-      description: 'Optional spot UUID used to prefill the create booking form.',
-    },
     scenario: {
       options: ['live', 'loading', 'empty', 'error'],
       control: { type: 'select' },
@@ -27,7 +23,6 @@ const meta = {
     },
   },
   args: {
-    selectedSpotId: '',
     scenario: 'empty',
   },
 } satisfies Meta<typeof MyBookingsPanel>;
@@ -53,12 +48,5 @@ export const Loading: Story = {
 export const Error: Story = {
   args: {
     scenario: 'error',
-  },
-};
-
-export const PrefilledSpot: Story = {
-  args: {
-    selectedSpotId: '11111111-1111-4111-8111-111111111111',
-    scenario: 'empty',
   },
 };

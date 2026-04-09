@@ -19,6 +19,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import type { Booking, ApiResponse, ApiError } from '@/types';
 import { createClient } from '@/lib/supabase/server';
 import { isRlsPolicyDenied, logRlsPolicyDenied } from '@/lib/supabase/rls';
+import { isBookingWindowWithinOperatingHours } from '@/lib/utils/operating-hours';
 import { z } from 'zod';
 
 const extendBookingSchema = z.object({
@@ -239,6 +240,25 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         error: 'Bad Request',
         message: 'New end time must be after the current booking end time',
         statusCode: 400,
+      };
+      return NextResponse.json(errorResponse, { status: 400 });
+    }
+
+    if (
+      !isBookingWindowWithinOperatingHours(
+        booking.start_time,
+        newEndTime,
+        spot.open_from,
+        spot.open_until
+      )
+    ) {
+      const errorResponse: ApiError = {
+        error: 'Bad Request',
+        message: `Extended booking must remain within spot operating hours (${spot.open_from} - ${spot.open_until}).`,
+        statusCode: 400,
+        fieldErrors: {
+          newEndTime: ['Extended end time must be within operating hours.'],
+        },
       };
       return NextResponse.json(errorResponse, { status: 400 });
     }

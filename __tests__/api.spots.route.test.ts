@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET, POST } from '@/app/api/spots/route';
 
+const { mockBuildImageVariantUrls, mockIsCloudinaryConfigured } = vi.hoisted(() => ({
+  mockBuildImageVariantUrls: vi.fn(),
+  mockIsCloudinaryConfigured: vi.fn(),
+}));
+
 const mockGetUser = vi.fn();
 const mockFrom = vi.fn();
 
@@ -12,6 +17,12 @@ const mockLteGet = vi.fn();
 const mockGteGet = vi.fn();
 const mockOverlapsGet = vi.fn();
 const mockOrderGet = vi.fn();
+const mockMediaSelect = vi.fn();
+const mockMediaIn = vi.fn();
+const mockMediaOrder = vi.fn();
+const mockMediaEq = vi.fn();
+const mockStorageFrom = vi.fn();
+const mockCreateSignedUrl = vi.fn();
 
 const mockInsert = vi.fn();
 const mockSelectPost = vi.fn();
@@ -23,7 +34,15 @@ vi.mock('@/lib/supabase/server', () => ({
       getUser: mockGetUser,
     },
     from: mockFrom,
+    storage: {
+      from: mockStorageFrom,
+    },
   })),
+}));
+
+vi.mock('@/lib/media/cloudinary', () => ({
+  buildImageVariantUrls: mockBuildImageVariantUrls,
+  isCloudinaryConfigured: mockIsCloudinaryConfigured,
 }));
 
 const spotRow = {
@@ -37,6 +56,9 @@ const spotRow = {
   spot_type: 'standard',
   experience_features: [],
   restrictions: ['No food'],
+  allowed_booking_mode: 'both',
+  default_booking_hours: 1,
+  max_booking_hours: 2,
   extension_allowed: true,
   extension_ticket_cost: 2,
   open_from: '08:00:00',
@@ -49,6 +71,21 @@ const spotRow = {
 describe('app/api/spots route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockIsCloudinaryConfigured.mockReturnValue(true);
+    mockBuildImageVariantUrls.mockReturnValue({
+      thumb: {
+        webp: 'https://res.cloudinary.com/demo/image/upload/w_320/sample.webp',
+        avif: 'https://res.cloudinary.com/demo/image/upload/w_320/sample.avif',
+      },
+      card: {
+        webp: 'https://res.cloudinary.com/demo/image/upload/w_640/sample.webp',
+        avif: 'https://res.cloudinary.com/demo/image/upload/w_640/sample.avif',
+      },
+      full: {
+        webp: 'https://res.cloudinary.com/demo/image/upload/w_1280/sample.webp',
+        avif: 'https://res.cloudinary.com/demo/image/upload/w_1280/sample.avif',
+      },
+    });
 
     const getQueryChain = {
       neq: mockNeqGet,
@@ -68,6 +105,22 @@ describe('app/api/spots route', () => {
     mockOverlapsGet.mockReturnValue(getQueryChain);
     mockOrderGet.mockResolvedValue({ data: [spotRow], error: null });
 
+    mockMediaOrder.mockResolvedValue({ data: [], error: null });
+    mockMediaIn.mockReturnValue({ order: mockMediaOrder });
+    mockMediaEq.mockReturnValue({ order: mockMediaOrder });
+    mockMediaSelect.mockReturnValue({ in: mockMediaIn, eq: mockMediaEq });
+
+    mockCreateSignedUrl.mockResolvedValue({
+      data: {
+        signedUrl:
+          'https://project-campus.supabase.co/storage/v1/object/sign/spot-media/default.jpg',
+      },
+      error: null,
+    });
+    mockStorageFrom.mockReturnValue({
+      createSignedUrl: mockCreateSignedUrl,
+    });
+
     mockSelectGet.mockReturnValue(getQueryChain);
 
     mockSinglePost.mockResolvedValue({ data: spotRow, error: null });
@@ -84,7 +137,7 @@ describe('app/api/spots route', () => {
 
       if (table === 'spot_media') {
         return {
-          select: mockSelectGet,
+          select: mockMediaSelect,
         };
       }
 
@@ -120,7 +173,132 @@ describe('app/api/spots route', () => {
     expect(body.data[0].title).toBe('Library Quiet Pod');
     expect(body.data[0].spotType).toBe('standard');
     expect(body.data[0].extensionTicketCost).toBe(2);
+    expect(body.data[0].allowedBookingMode).toBe('both');
+    expect(body.data[0].defaultBookingHours).toBe(1);
+    expect(body.data[0].maxBookingHours).toBe(2);
     expect(body.data[0].media).toEqual([]);
+    expect(mockMediaIn).toHaveBeenCalledWith('spot_id', [spotRow.id]);
+  });
+
+  it('enriches supabase media rows with signed URLs for GET responses', async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'user-1', user_metadata: {} } },
+      error: null,
+    });
+
+    mockMediaOrder.mockResolvedValue({
+      data: [
+        {
+          id: 'media-1',
+          spot_id: spotRow.id,
+          storage_path: 'spots/spot-1/cover.jpg',
+          signed_url: null,
+          media_provider: 'supabase',
+          cloudinary_public_id: null,
+          optimized_variants: null,
+          media_type: 'image',
+          display_order: 1,
+          uploaded_by: 'admin-1',
+          created_at: '2026-03-26T12:00:00.000Z',
+          updated_at: '2026-03-26T12:00:00.000Z',
+          updated_by: null,
+        },
+      ],
+      error: null,
+    });
+
+    const request = new Request('http://localhost:3000/api/spots') as never;
+    const response = await GET(request);
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.data[0].media).toHaveLength(1);
+    expect(body.data[0].media[0].signedUrl).toBe(
+      'https://project-campus.supabase.co/storage/v1/object/sign/spot-media/default.jpg'
+    );
+    expect(mockStorageFrom).toHaveBeenCalledWith('spot-media');
+    expect(mockCreateSignedUrl).toHaveBeenCalledWith('spots/spot-1/cover.jpg', 3600);
+  });
+
+  it('enriches cloudinary media rows with generated variants when Cloudinary is configured', async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'user-1', user_metadata: {} } },
+      error: null,
+    });
+
+    mockMediaOrder.mockResolvedValue({
+      data: [
+        {
+          id: 'media-cloudinary-1',
+          spot_id: spotRow.id,
+          storage_path: 'cloudinary/spot-1/image-1',
+          signed_url: null,
+          media_provider: 'cloudinary',
+          cloudinary_public_id: 'spot-1/image-1',
+          optimized_variants: null,
+          media_type: 'image',
+          display_order: 1,
+          uploaded_by: 'admin-1',
+          created_at: '2026-03-26T12:00:00.000Z',
+          updated_at: '2026-03-26T12:00:00.000Z',
+          updated_by: null,
+        },
+      ],
+      error: null,
+    });
+
+    const request = new Request('http://localhost:3000/api/spots') as never;
+    const response = await GET(request);
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(mockIsCloudinaryConfigured).toHaveBeenCalled();
+    expect(mockBuildImageVariantUrls).toHaveBeenCalledWith('spot-1/image-1');
+    expect(body.data[0].media).toHaveLength(1);
+    expect(body.data[0].media[0].signedUrl).toBe(
+      'https://res.cloudinary.com/demo/image/upload/w_640/sample.webp'
+    );
+  });
+
+  it('keeps existing cloudinary URLs and does not build variants when Cloudinary is not configured', async () => {
+    mockIsCloudinaryConfigured.mockReturnValue(false);
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'user-1', user_metadata: {} } },
+      error: null,
+    });
+
+    mockMediaOrder.mockResolvedValue({
+      data: [
+        {
+          id: 'media-cloudinary-2',
+          spot_id: spotRow.id,
+          storage_path: 'cloudinary/spot-1/image-2',
+          signed_url: 'https://res.cloudinary.com/demo/image/upload/existing.jpg',
+          media_provider: 'cloudinary',
+          cloudinary_public_id: 'spot-1/image-2',
+          optimized_variants: null,
+          media_type: 'image',
+          display_order: 1,
+          uploaded_by: 'admin-1',
+          created_at: '2026-03-26T12:00:00.000Z',
+          updated_at: '2026-03-26T12:00:00.000Z',
+          updated_by: null,
+        },
+      ],
+      error: null,
+    });
+
+    const request = new Request('http://localhost:3000/api/spots') as never;
+    const response = await GET(request);
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(mockBuildImageVariantUrls).not.toHaveBeenCalled();
+    expect(body.data[0].media).toHaveLength(1);
+    expect(body.data[0].media[0].signedUrl).toBe(
+      'https://res.cloudinary.com/demo/image/upload/existing.jpg'
+    );
+    expect(body.data[0].media[0].optimizedVariants).toBeNull();
   });
 
   it('filters draft spots for non-admin GET', async () => {
@@ -225,6 +403,9 @@ describe('app/api/spots route', () => {
         spotType: 'standard',
         experienceFeatures: [],
         restrictions: [],
+        allowedBookingMode: 'both',
+        defaultBookingHours: 1,
+        maxBookingHours: 2,
         extensionAllowed: true,
         extensionTicketCost: 2,
         openFrom: '08:00',
@@ -256,6 +437,9 @@ describe('app/api/spots route', () => {
         spotType: 'standard',
         experienceFeatures: [],
         restrictions: [],
+        allowedBookingMode: 'both',
+        defaultBookingHours: 1,
+        maxBookingHours: 2,
         extensionAllowed: true,
         extensionTicketCost: 2,
         openFrom: '21:00',
@@ -287,6 +471,9 @@ describe('app/api/spots route', () => {
         spotType: 'standard',
         experienceFeatures: [],
         restrictions: ['No food'],
+        allowedBookingMode: 'both',
+        defaultBookingHours: 1,
+        maxBookingHours: 2,
         extensionAllowed: true,
         extensionTicketCost: 2,
         openFrom: '08:00',
@@ -310,6 +497,9 @@ describe('app/api/spots route', () => {
         expect.objectContaining({
           status: 'draft',
           admin_owner_id: 'admin-1',
+          allowed_booking_mode: 'both',
+          default_booking_hours: 1,
+          max_booking_hours: 2,
           created_by: 'admin-1',
           updated_by: 'admin-1',
         }),
@@ -338,6 +528,9 @@ describe('app/api/spots route', () => {
         spotType: 'standard',
         experienceFeatures: [],
         restrictions: [],
+        allowedBookingMode: 'both',
+        defaultBookingHours: 1,
+        maxBookingHours: 2,
         extensionAllowed: false,
         extensionTicketCost: 0,
         openFrom: '08:00',

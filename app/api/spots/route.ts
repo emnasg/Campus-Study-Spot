@@ -3,7 +3,8 @@ import { z } from 'zod';
 import type { ApiError, ApiResponse, Spot } from '@/types';
 import { createClient } from '@/lib/supabase/server';
 import { isAdminUser } from '@/lib/auth/roles';
-import { toSpot, type SpotRow } from './_spot';
+import { buildImageVariantUrls, isCloudinaryConfigured } from '@/lib/media/cloudinary';
+import { toSpot, type SpotMediaRow, type SpotRow } from './_spot';
 
 const createSpotSchema = z
   .object({
@@ -13,6 +14,9 @@ const createSpotSchema = z
     spotType: z.enum(['standard', 'premium']),
     experienceFeatures: z.array(z.string()).default([]),
     restrictions: z.array(z.string()).default([]),
+    allowedBookingMode: z.enum(['solo', 'group', 'both']).default('both'),
+    defaultBookingHours: z.coerce.number().int().positive(),
+    maxBookingHours: z.coerce.number().int().positive(),
     extensionAllowed: z.boolean(),
     extensionTicketCost: z.coerce.number().int().nonnegative(),
     openFrom: z.string().time(),
@@ -45,6 +49,14 @@ const createSpotSchema = z
           message: 'Extension ticket cost must be 0 when extensions are not allowed.',
         });
       }
+    }
+
+    if (data.defaultBookingHours > data.maxBookingHours) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['defaultBookingHours'],
+        message: 'Default booking hours must be less than or equal to max booking hours.',
+      });
     }
   });
 function normalizeTimeFilterValue(value: string | null | undefined): string | null {
@@ -143,7 +155,66 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const mappedSpots = (data as SpotRow[]).map((row) => toSpot(row, []));
+    const spotRows = (data ?? []) as SpotRow[];
+    const spotIds = spotRows.map((row) => row.id);
+
+    let mediaBySpotId = new Map<string, SpotMediaRow[]>();
+    const cloudinaryEnabled = isCloudinaryConfigured();
+
+    if (spotIds.length > 0) {
+      const { data: mediaData, error: mediaError } = await supabase
+        .from('spot_media')
+        .select('*')
+        .in('spot_id', spotIds)
+        .order('display_order', { ascending: true });
+
+      if (mediaError) {
+        console.error('Media query error:', mediaError);
+        return NextResponse.json(
+          {
+            error: 'Internal Server Error',
+            message: 'Failed to retrieve spot media',
+            statusCode: 500,
+          } satisfies ApiError,
+          { status: 500 }
+        );
+      }
+
+      const mediaRowsWithUrls = await Promise.all(
+        (mediaData || []).map(async (mediaRow) => {
+          if (mediaRow.media_provider === 'cloudinary' && mediaRow.cloudinary_public_id) {
+            const variantUrls =
+              mediaRow.optimized_variants ??
+              (cloudinaryEnabled ? buildImageVariantUrls(mediaRow.cloudinary_public_id) : null);
+
+            return {
+              ...mediaRow,
+              signed_url: mediaRow.signed_url ?? variantUrls?.card.webp,
+              optimized_variants: variantUrls,
+            } as SpotMediaRow;
+          }
+
+          const { data: signedData } = await supabase.storage
+            .from('spot-media')
+            .createSignedUrl(mediaRow.storage_path, 60 * 60);
+
+          return {
+            ...mediaRow,
+            signed_url: signedData?.signedUrl,
+          } as SpotMediaRow;
+        })
+      );
+
+      mediaBySpotId = mediaRowsWithUrls.reduce<Map<string, SpotMediaRow[]>>((acc, item) => {
+        const mediaRow = item as SpotMediaRow;
+        const existingRows = acc.get(mediaRow.spot_id) ?? [];
+        existingRows.push(mediaRow);
+        acc.set(mediaRow.spot_id, existingRows);
+        return acc;
+      }, new Map<string, SpotMediaRow[]>());
+    }
+
+    const mappedSpots = spotRows.map((row) => toSpot(row, mediaBySpotId.get(row.id) ?? []));
     const response: ApiResponse<Spot[]> = {
       data: mappedSpots,
       message: 'Spots retrieved successfully',
@@ -216,6 +287,9 @@ export async function POST(request: NextRequest) {
       spotType,
       experienceFeatures,
       restrictions,
+      allowedBookingMode,
+      defaultBookingHours,
+      maxBookingHours,
       extensionAllowed,
       extensionTicketCost,
       openFrom,
@@ -258,6 +332,9 @@ export async function POST(request: NextRequest) {
           spot_type: spotType,
           experience_features: experienceFeatures,
           restrictions,
+          allowed_booking_mode: allowedBookingMode,
+          default_booking_hours: defaultBookingHours,
+          max_booking_hours: maxBookingHours,
           extension_allowed: extensionAllowed,
           extension_ticket_cost: extensionTicketCost,
           open_from: openFrom,

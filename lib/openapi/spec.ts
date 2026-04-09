@@ -207,6 +207,9 @@ export const openApiSpec = {
           'spotType',
           'experienceFeatures',
           'restrictions',
+          'allowedBookingMode',
+          'defaultBookingHours',
+          'maxBookingHours',
           'extensionAllowed',
           'extensionTicketCost',
           'openFrom',
@@ -257,6 +260,18 @@ export const openApiSpec = {
             items: {
               type: 'string',
             },
+          },
+          allowedBookingMode: {
+            type: 'string',
+            enum: ['solo', 'group', 'both'],
+          },
+          defaultBookingHours: {
+            type: 'integer',
+            minimum: 1,
+          },
+          maxBookingHours: {
+            type: 'integer',
+            minimum: 1,
           },
           extensionAllowed: {
             type: 'boolean',
@@ -1072,6 +1087,9 @@ export const openApiSpec = {
                     spotType: 'standard',
                     experienceFeatures: [],
                     restrictions: ['No food'],
+                    allowedBookingMode: 'both',
+                    defaultBookingHours: 1,
+                    maxBookingHours: 2,
                     extensionAllowed: true,
                     extensionTicketCost: 2,
                     openFrom: '08:00:00',
@@ -1290,6 +1308,9 @@ export const openApiSpec = {
                         spotType: 'standard',
                         experienceFeatures: [],
                         restrictions: ['No food'],
+                        allowedBookingMode: 'both',
+                        defaultBookingHours: 1,
+                        maxBookingHours: 2,
                         extensionAllowed: true,
                         extensionTicketCost: 2,
                         openFrom: '08:00:00',

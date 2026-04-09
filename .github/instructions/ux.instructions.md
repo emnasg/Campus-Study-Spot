@@ -44,7 +44,7 @@ applyTo: 'app/**/*.tsx,app/**/*.jsx,components/**/*.tsx,components/**/*.jsx,stor
 
 ## Navigation and information architecture
 - The app has two dashboards: **Student Dashboard** and **Admin Dashboard**. Never mix concerns between them.
-- Student top-level nav: Browse Spots, My Bookings, Booking History, Plan and Tickets.
+- Student top-level nav: Home, Browse Spots, My Bookings, Pricing.
 - Admin top-level nav: Post Spot, My Posted Spots, Spot Policies, Spot Analytics.
 - Always refer to `UX/information-architecture.md` before adding, moving, or renaming any navigation item or route.
 - Route structure must reflect the IA — do not invent routes that aren't represented there.
@@ -67,7 +67,7 @@ applyTo: 'app/**/*.tsx,app/**/*.jsx,components/**/*.tsx,components/**/*.jsx,stor
 - Always refer to `UX/pricing-model.md` before generating any UI for plan upgrades, ticket purchase, or booking extensions.
 - Premium upgrade prompts must appear contextually — only when a student attempts to book a premium spot.
 - Ticket cost must be shown before deduction — never deduct silently.
-- Free vs Premium plan state must be clearly visible in Plan and Tickets section.
+- Free vs Premium plan state and ticket balance must be clearly visible in Profile subscription details.
 
 ## Booking flows
 - Solo booking: select spot → set date/time → confirm.

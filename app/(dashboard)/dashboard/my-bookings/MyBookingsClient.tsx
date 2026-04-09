@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/components/ui/toast';
+import { toIsoTimestampInTimeZone } from '@/lib/utils/operating-hours';
 import type { ApiError, ApiResponse, Booking, BookingStatus, BookingType } from '@/types';
 
 const activeBookingStatuses: BookingStatus[] = ['reserved', 'pending_approval', 'in_use'];
@@ -68,10 +69,6 @@ function getApiErrorMessage(payload: unknown): string {
   }
 
   return 'Unable to complete your request right now.';
-}
-
-function toIsoTimestamp(date: string, time: string): string {
-  return new Date(`${date}T${time}:00`).toISOString();
 }
 
 function formatBookingWindow(startTime: string, endTime: string): string {
@@ -245,8 +242,20 @@ export default function MyBookingsClient({
       setIsSubmitting(true);
 
       try {
-        const startTime = toIsoTimestamp(formState.date, formState.startTime);
-        const endTime = toIsoTimestamp(formState.date, formState.endTime);
+        const startTime = toIsoTimestampInTimeZone(formState.date, formState.startTime);
+        const endTime = toIsoTimestampInTimeZone(formState.date, formState.endTime);
+
+        if (!startTime || !endTime) {
+          const message =
+            'Booking time is invalid for campus timezone. Please choose a different date or time.';
+          setFormErrors({ general: message });
+          showToast({
+            variant: 'error',
+            title: 'Booking failed',
+            description: message,
+          });
+          return;
+        }
 
         const response = await fetch('/api/bookings', {
           method: 'POST',

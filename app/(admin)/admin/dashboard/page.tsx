@@ -544,9 +544,12 @@ export default async function AdminDashboardPage({ searchParams }: AdminDashboar
         </div>
 
         {/* --- Data Table Shell --- */}
-        {/* USER TABLE: Render user list from profiles + subscriptions tables. */}
+        {/* USER MANAGEMENT: Render searchable, filterable, paginated user table and role assignment actions. */}
         <div className="mt-8 rounded-xl border border-border bg-background p-6">
-          <h2 className="text-xl font-semibold text-foreground">Users</h2>
+          <h2 className="text-xl font-semibold text-foreground">User Management</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Search and filter users, review profile details, and confirm role changes.
+          </p>
           <div className="mt-4">
             <DataTable
               tableId="admin-users"

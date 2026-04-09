@@ -8,13 +8,16 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/components/ui/toast';
-import type { ApiError, ApiResponse, Spot, SpotMedia } from '@/types';
+import type { ApiError, ApiResponse, Spot, SpotBookingMode, SpotMedia } from '@/types';
 
 interface FormErrors {
   title?: string;
   location?: string;
   capacity?: string;
   spotType?: string;
+  allowedBookingMode?: string;
+  defaultBookingHours?: string;
+  maxBookingHours?: string;
   openFrom?: string;
   openUntil?: string;
   extensionTicketCost?: string;
@@ -27,6 +30,9 @@ interface FormState {
   location: string;
   capacity: string;
   spotType: 'standard' | 'premium';
+  allowedBookingMode: SpotBookingMode;
+  defaultBookingHours: string;
+  maxBookingHours: string;
   experienceFeatures: string[];
   restrictions: string[];
   extensionAllowed: boolean;
@@ -50,6 +56,9 @@ export default function PostSpotForm({ mode = 'create', spotId }: PostSpotFormPr
     location: '',
     capacity: '',
     spotType: 'standard',
+    allowedBookingMode: 'both',
+    defaultBookingHours: '1',
+    maxBookingHours: '2',
     experienceFeatures: [],
     restrictions: [],
     extensionAllowed: false,
@@ -96,8 +105,21 @@ export default function PostSpotForm({ mode = 'create', spotId }: PostSpotFormPr
       if (!state.location.trim()) newErrors.location = 'Location is required';
       if (!state.capacity || parseInt(state.capacity, 10) <= 0)
         newErrors.capacity = 'Capacity must be a positive number';
+      if (!state.defaultBookingHours || parseInt(state.defaultBookingHours, 10) <= 0)
+        newErrors.defaultBookingHours = 'Default booking hours must be greater than 0';
+      if (!state.maxBookingHours || parseInt(state.maxBookingHours, 10) <= 0)
+        newErrors.maxBookingHours = 'Max booking hours must be greater than 0';
       if (!state.openFrom) newErrors.openFrom = 'Opening time is required';
       if (!state.openUntil) newErrors.openUntil = 'Closing time is required';
+
+      if (
+        state.defaultBookingHours &&
+        state.maxBookingHours &&
+        parseInt(state.defaultBookingHours, 10) > parseInt(state.maxBookingHours, 10)
+      ) {
+        newErrors.defaultBookingHours =
+          'Default booking hours must be less than or equal to max booking hours';
+      }
 
       // Time validation
       if (state.openFrom && state.openUntil && state.openFrom >= state.openUntil) {
@@ -151,6 +173,9 @@ export default function PostSpotForm({ mode = 'create', spotId }: PostSpotFormPr
           location: spot.location,
           capacity: String(spot.capacity),
           spotType: spot.spotType,
+          allowedBookingMode: spot.allowedBookingMode,
+          defaultBookingHours: String(spot.defaultBookingHours),
+          maxBookingHours: String(spot.maxBookingHours),
           experienceFeatures: spot.experienceFeatures,
           restrictions: spot.restrictions,
           extensionAllowed: spot.extensionAllowed,
@@ -307,6 +332,9 @@ export default function PostSpotForm({ mode = 'create', spotId }: PostSpotFormPr
           location: formState.location,
           capacity: parseInt(formState.capacity, 10),
           spotType: formState.spotType,
+          allowedBookingMode: formState.allowedBookingMode,
+          defaultBookingHours: parseInt(formState.defaultBookingHours, 10),
+          maxBookingHours: parseInt(formState.maxBookingHours, 10),
           experienceFeatures: formState.experienceFeatures,
           restrictions: formState.restrictions,
           extensionAllowed: formState.extensionAllowed,
@@ -406,6 +434,9 @@ export default function PostSpotForm({ mode = 'create', spotId }: PostSpotFormPr
           location: formState.location,
           capacity: parseInt(formState.capacity, 10),
           spotType: formState.spotType,
+          allowedBookingMode: formState.allowedBookingMode,
+          defaultBookingHours: parseInt(formState.defaultBookingHours, 10),
+          maxBookingHours: parseInt(formState.maxBookingHours, 10),
           experienceFeatures: formState.experienceFeatures,
           restrictions: formState.restrictions,
           extensionAllowed: formState.extensionAllowed,
@@ -610,6 +641,96 @@ export default function PostSpotForm({ mode = 'create', spotId }: PostSpotFormPr
                 <span className="text-sm font-medium capitalize">{type}</span>
               </label>
             ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Booking Policy Section */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Booking Policy</CardTitle>
+          <CardDescription>
+            Configure whether this spot allows solo, group, or both booking modes and set initial
+            duration limits.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div>
+            <label
+              htmlFor="allowedBookingMode"
+              className="block text-sm font-medium text-foreground"
+            >
+              Allowed Booking Mode
+            </label>
+            <select
+              id="allowedBookingMode"
+              value={formState.allowedBookingMode}
+              onChange={(e) =>
+                handleFieldChange('allowedBookingMode', e.target.value as SpotBookingMode)
+              }
+              className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring"
+            >
+              <option value="solo">Solo only</option>
+              <option value="group">Group only</option>
+              <option value="both">Solo and Group</option>
+            </select>
+            {errors.allowedBookingMode && (
+              <p className="mt-1 text-sm text-destructive">{errors.allowedBookingMode}</p>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="defaultBookingHours"
+                className="block text-sm font-medium text-foreground"
+              >
+                Default Booking Hours
+              </label>
+              <input
+                id="defaultBookingHours"
+                type="number"
+                min="1"
+                step="1"
+                value={formState.defaultBookingHours}
+                onChange={(e) => handleFieldChange('defaultBookingHours', e.target.value)}
+                className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder-muted-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring"
+                aria-invalid={!!errors.defaultBookingHours}
+                aria-describedby={
+                  errors.defaultBookingHours ? 'defaultBookingHours-error' : undefined
+                }
+              />
+              {errors.defaultBookingHours && (
+                <p id="defaultBookingHours-error" className="mt-1 text-sm text-destructive">
+                  {errors.defaultBookingHours}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="maxBookingHours"
+                className="block text-sm font-medium text-foreground"
+              >
+                Max Booking Hours
+              </label>
+              <input
+                id="maxBookingHours"
+                type="number"
+                min="1"
+                step="1"
+                value={formState.maxBookingHours}
+                onChange={(e) => handleFieldChange('maxBookingHours', e.target.value)}
+                className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder-muted-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring"
+                aria-invalid={!!errors.maxBookingHours}
+                aria-describedby={errors.maxBookingHours ? 'maxBookingHours-error' : undefined}
+              />
+              {errors.maxBookingHours && (
+                <p id="maxBookingHours-error" className="mt-1 text-sm text-destructive">
+                  {errors.maxBookingHours}
+                </p>
+              )}
+            </div>
           </div>
         </CardContent>
       </Card>

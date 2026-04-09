@@ -26,9 +26,28 @@ const addMembersSchema = z
 
 interface BookingRow {
   id: string;
+  spot_id: string;
   student_id: string;
   booking_type: 'solo' | 'group';
+  start_time: string;
+  end_time: string;
   status: string;
+}
+
+interface SpotPolicyRow {
+  id: string;
+  capacity: number;
+  allowed_booking_mode: 'solo' | 'group' | 'both';
+}
+
+interface OverlappingBookingRow {
+  id: string;
+  booking_type: 'solo' | 'group';
+}
+
+interface BookingMemberCountRow {
+  booking_id: string;
+  count: number;
 }
 
 interface BookingMemberRow {
@@ -58,6 +77,19 @@ function validationError(fieldErrors: Record<string, string[] | undefined>): Nex
   };
 
   return NextResponse.json(body, { status: 400 });
+}
+
+function calculateSeatUsage(
+  overlappingBookings: OverlappingBookingRow[],
+  memberCountsByBookingId: Map<string, number>
+): number {
+  return overlappingBookings.reduce((sum, booking) => {
+    if (booking.booking_type === 'solo') {
+      return sum + 1;
+    }
+
+    return sum + 1 + (memberCountsByBookingId.get(booking.id) ?? 0);
+  }, 0);
 }
 
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -221,7 +253,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     const { data: bookingData, error: bookingError } = await supabase
       .from('bookings')
-      .select('id, student_id, booking_type, status')
+      .select('id, spot_id, student_id, booking_type, start_time, end_time, status')
       .eq('id', bookingId)
       .maybeSingle();
 
@@ -286,6 +318,121 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           statusCode: 400,
         },
         { status: 400 }
+      );
+    }
+
+    const { data: spotData, error: spotError } = await supabase
+      .from('spots')
+      .select('id, capacity, allowed_booking_mode')
+      .eq('id', booking.spot_id)
+      .single<SpotPolicyRow>();
+
+    if (spotError) {
+      if (isRlsPolicyDenied(spotError)) {
+        logRlsPolicyDenied('POST /api/bookings/[id]/members (spot lookup)', spotError);
+        return NextResponse.json(
+          { error: 'Forbidden', message: 'Spot access blocked by policy', statusCode: 403 },
+          { status: 403 }
+        );
+      }
+      throw spotError;
+    }
+
+    const { data: overlappingBookings, error: overlapError } = await supabase
+      .from('bookings')
+      .select('id,booking_type')
+      .eq('spot_id', booking.spot_id)
+      .in('status', ['pending_approval', 'reserved', 'in_use'])
+      .lt('start_time', booking.end_time)
+      .gt('end_time', booking.start_time);
+
+    if (overlapError) {
+      if (isRlsPolicyDenied(overlapError)) {
+        logRlsPolicyDenied('POST /api/bookings/[id]/members (capacity overlap)', overlapError);
+        return NextResponse.json(
+          {
+            error: 'Forbidden',
+            message: 'Booking overlap check blocked by policy',
+            statusCode: 403,
+          },
+          { status: 403 }
+        );
+      }
+      throw overlapError;
+    }
+
+    const overlappingRows = (overlappingBookings ?? []) as OverlappingBookingRow[];
+
+    if (spotData.allowed_booking_mode === 'group' && overlappingRows.length > 1) {
+      return NextResponse.json(
+        {
+          error: 'Conflict',
+          message: 'Group-only spots can only have one active booking at a time for a time range.',
+          statusCode: 409,
+        },
+        { status: 409 }
+      );
+    }
+
+    const overlapIds = overlappingRows.map((overlap) => overlap.id);
+    let memberCountsByBookingId = new Map<string, number>();
+
+    if (overlapIds.length > 0) {
+      const { data: memberCounts, error: memberCountError } = await supabase
+        .from('booking_members')
+        .select('booking_id,count:member_id.count()')
+        .in('booking_id', overlapIds)
+        .in('invite_status', ['pending', 'approved']);
+
+      if (memberCountError) {
+        if (isRlsPolicyDenied(memberCountError)) {
+          logRlsPolicyDenied(
+            'POST /api/bookings/[id]/members (capacity member counts)',
+            memberCountError
+          );
+          return NextResponse.json(
+            {
+              error: 'Forbidden',
+              message: 'Booking member capacity check blocked by policy',
+              statusCode: 403,
+            },
+            { status: 403 }
+          );
+        }
+        throw memberCountError;
+      }
+
+      memberCountsByBookingId = new Map(
+        ((memberCounts ?? []) as BookingMemberCountRow[]).map((row) => [
+          row.booking_id,
+          row.count ?? 0,
+        ])
+      );
+    }
+
+    const existingInvitedMembers = memberCountsByBookingId.get(bookingId) ?? 0;
+    const usedSeats = calculateSeatUsage(overlappingRows, memberCountsByBookingId);
+    const requestedAdditionalSeats = memberIds.length;
+
+    if (usedSeats + requestedAdditionalSeats > spotData.capacity) {
+      const remainingSeats = Math.max(spotData.capacity - usedSeats, 0);
+      const message =
+        remainingSeats === 0
+          ? 'No seats remain for this booking window.'
+          : `Only ${remainingSeats} additional seat(s) remain for this booking window.`;
+
+      return NextResponse.json(
+        {
+          error: 'Conflict',
+          message,
+          statusCode: 409,
+          fieldErrors: {
+            memberIds: [
+              `Invites exceed spot capacity (${spotData.capacity} seats total, ${existingInvitedMembers + 1} currently used in this group including captain).`,
+            ],
+          },
+        } satisfies ApiError,
+        { status: 409 }
       );
     }
 

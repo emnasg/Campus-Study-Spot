@@ -7,6 +7,19 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { AvatarGroup, type AvatarGroupItem } from '@/components/ui/avatar-group';
+import { useAuth } from '@/components/layout/AuthProvider';
 import { useToast } from '@/components/ui/toast';
 import {
   bookingStatusLabelMap,
@@ -18,25 +31,37 @@ import {
   type BookingMember,
   type Spot,
 } from '@/types';
+import {
+  formatBookingDuration,
+  formatBookingStartTime,
+  getBookingPresentationState,
+} from '@/lib/utils/booking-status';
 
 type BookingScenario = 'live' | 'loading' | 'empty' | 'error';
+type BookingTab = 'active' | 'history';
 
 interface MyBookingsPanelProps {
-  selectedSpotId?: string;
   scenario?: BookingScenario;
-}
-
-interface CreateBookingForm {
-  spotId: string;
-  bookingType: 'solo' | 'group';
-  startTime: string;
-  endTime: string;
 }
 
 interface SpotOption {
   id: string;
   title: string;
   location: string;
+  spotType: Spot['spotType'];
+  extensionAllowed: boolean;
+  extensionTicketCost: number;
+}
+
+const visibleBookingStatuses: Booking['status'][] = ['reserved', 'pending_approval', 'in_use'];
+const historyBookingStatuses: Booking['status'][] = ['completed', 'canceled', 'expired'];
+
+interface BookingRowViewModel {
+  booking: Booking;
+  effectiveStatus: Booking['status'];
+  startLabel: string;
+  durationLabel: string;
+  spotLabel: string;
 }
 
 const bookingStatusVariantMap: Record<Booking['status'], 'default' | 'secondary' | 'outline'> = {
@@ -57,15 +82,6 @@ const inviteStatusVariantMap: Record<
   declined: 'outline',
 };
 
-function toLocalDateTimeInput(date: Date): string {
-  const adjusted = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-  return adjusted.toISOString().slice(0, 16);
-}
-
-function toIsoDateTime(localDateTime: string): string {
-  return new Date(localDateTime).toISOString();
-}
-
 function parseErrorMessage(payload: unknown, fallback: string): string {
   if (payload && typeof payload === 'object') {
     const maybeError = payload as Partial<ApiError>;
@@ -77,58 +93,96 @@ function parseErrorMessage(payload: unknown, fallback: string): string {
   return fallback;
 }
 
-function parseFieldErrors(payload: unknown): string[] {
-  if (!payload || typeof payload !== 'object') {
-    return [];
-  }
+function BookingTableSkeleton(): React.ReactElement {
+  return (
+    <div className="space-y-4" aria-label="Loading bookings">
+      <div className="space-y-3 md:hidden">
+        {Array.from({ length: 3 }).map((_, index) => (
+          <article
+            key={`booking-skeleton-mobile-${index}`}
+            className="rounded-lg border border-border p-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <Skeleton className="h-4 w-40" />
+              <Skeleton className="h-5 w-20 rounded-full" />
+            </div>
+            <div className="mt-3 grid gap-2">
+              <Skeleton className="h-3 w-44" />
+              <Skeleton className="h-3 w-36" />
+              <Skeleton className="h-3 w-48" />
+            </div>
+          </article>
+        ))}
+      </div>
 
-  const maybeError = payload as Partial<ApiError>;
-  if (!maybeError.fieldErrors || typeof maybeError.fieldErrors !== 'object') {
-    return [];
-  }
-
-  const entries = Object.entries(maybeError.fieldErrors);
-  const flattened = entries.flatMap(([field, messages]) => {
-    if (!Array.isArray(messages)) {
-      return [];
-    }
-
-    return messages
-      .filter((message): message is string => typeof message === 'string' && message.length > 0)
-      .map((message) => `${field}: ${message}`);
-  });
-
-  return flattened;
+      <div className="hidden overflow-x-auto md:block">
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr className="border-b border-border">
+              <th className="pb-3">
+                <Skeleton className="h-4 w-20" />
+              </th>
+              <th className="pb-3">
+                <Skeleton className="h-4 w-20" />
+              </th>
+              <th className="pb-3">
+                <Skeleton className="h-4 w-24" />
+              </th>
+              <th className="pb-3">
+                <Skeleton className="h-4 w-24" />
+              </th>
+              <th className="pb-3">
+                <Skeleton className="h-4 w-16" />
+              </th>
+              <th className="pb-3">
+                <Skeleton className="h-4 w-16" />
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {Array.from({ length: 3 }).map((_, index) => (
+              <tr key={`booking-skeleton-desktop-${index}`} className="border-b border-border">
+                <td className="py-3">
+                  <Skeleton className="h-4 w-40" />
+                </td>
+                <td className="py-3">
+                  <Skeleton className="h-4 w-24" />
+                </td>
+                <td className="py-3">
+                  <Skeleton className="h-4 w-32" />
+                </td>
+                <td className="py-3">
+                  <Skeleton className="h-8 w-24 rounded-full" />
+                </td>
+                <td className="py-3">
+                  <Skeleton className="h-5 w-20 rounded-full" />
+                </td>
+                <td className="py-3">
+                  <Skeleton className="h-8 w-28" />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
 }
 
-function isUuid(value: string): boolean {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+function getRemainingTimeLabel(endTimeIso: string, nowMs: number): string {
+  const remainingMs = Math.max(0, new Date(endTimeIso).getTime() - nowMs);
+  const totalMinutes = Math.floor(remainingMs / 60_000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+
+  return `${hours}:${String(minutes).padStart(2, '0')} hrs left`;
 }
 
 export default function MyBookingsPanel({
-  selectedSpotId,
   scenario = 'live',
 }: MyBookingsPanelProps): React.ReactElement {
+  const { user } = useAuth();
   const { showToast } = useToast();
-  const defaultStart = useMemo(() => {
-    const now = new Date();
-    const nextHour = new Date(now);
-    nextHour.setMinutes(0, 0, 0);
-    nextHour.setHours(nextHour.getHours() + 1);
-    return toLocalDateTimeInput(nextHour);
-  }, []);
-  const defaultEnd = useMemo(() => {
-    const base = new Date(defaultStart);
-    base.setHours(base.getHours() + 2);
-    return toLocalDateTimeInput(base);
-  }, [defaultStart]);
-
-  const [form, setForm] = useState<CreateBookingForm>({
-    spotId: '',
-    bookingType: 'group',
-    startTime: defaultStart,
-    endTime: defaultEnd,
-  });
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [membersByBookingId, setMembersByBookingId] = useState<Record<string, BookingMember[]>>({});
   const [inviteInputs, setInviteInputs] = useState<Record<string, string>>({});
@@ -136,10 +190,16 @@ export default function MyBookingsPanel({
   const [errorMessage, setErrorMessage] = useState<string | null>(
     scenario === 'error' ? 'Could not load bookings at this time.' : null
   );
-  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
   const [spotOptions, setSpotOptions] = useState<SpotOption[]>([]);
-  const [spotsLoading, setSpotsLoading] = useState<boolean>(scenario === 'live');
+  const [extensionBookingId, setExtensionBookingId] = useState<string | null>(null);
+  const [extensionHours, setExtensionHours] = useState<number>(1);
+  const [isExtending, setIsExtending] = useState<boolean>(false);
+  const [extensionError, setExtensionError] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [activeTab, setActiveTab] = useState<BookingTab>('active');
+  const currentUserAvatarUrl =
+    typeof user?.user_metadata?.avatar_url === 'string' ? user.user_metadata.avatar_url : undefined;
 
   const loadBookings = useCallback(async (): Promise<void> => {
     if (scenario !== 'live') {
@@ -198,12 +258,10 @@ export default function MyBookingsPanel({
 
   const loadSpotOptions = useCallback(async (): Promise<void> => {
     if (scenario !== 'live') {
-      setSpotsLoading(false);
       setSpotOptions([]);
       return;
     }
 
-    setSpotsLoading(true);
     try {
       const response = await fetch('/api/spots', { cache: 'no-store' });
       const payload = (await response.json()) as ApiResponse<Spot[]> | ApiError;
@@ -217,19 +275,13 @@ export default function MyBookingsPanel({
             id: spot.id,
             title: spot.title,
             location: spot.location,
+            spotType: spot.spotType,
+            extensionAllowed: spot.extensionAllowed,
+            extensionTicketCost: spot.extensionTicketCost,
           }))
         : [];
 
       setSpotOptions(options);
-
-      if (options.length > 0) {
-        setForm((current) => ({
-          ...current,
-          spotId: options.some((option) => option.id === current.spotId)
-            ? current.spotId
-            : options[0].id,
-        }));
-      }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Could not load spots for booking.';
       showToast({
@@ -237,8 +289,6 @@ export default function MyBookingsPanel({
         description: message,
         variant: 'error',
       });
-    } finally {
-      setSpotsLoading(false);
     }
   }, [scenario, showToast]);
 
@@ -250,78 +300,71 @@ export default function MyBookingsPanel({
     void loadSpotOptions();
   }, [loadSpotOptions]);
 
+  const spotById = useMemo(() => {
+    const mapping = new Map<string, SpotOption>();
+    spotOptions.forEach((spot) => {
+      mapping.set(spot.id, spot);
+    });
+    return mapping;
+  }, [spotOptions]);
+
+  const bookingRows = useMemo<BookingRowViewModel[]>(() => {
+    return bookings.map((booking) => {
+      const presentation = getBookingPresentationState(booking, nowMs);
+      const spot = spotById.get(booking.spotId);
+
+      return {
+        booking,
+        effectiveStatus: presentation.effectiveStatus,
+        startLabel: formatBookingStartTime(booking.startTime),
+        durationLabel: formatBookingDuration(booking.startTime, booking.endTime),
+        spotLabel: spot ? `${spot.title} - ${spot.location}` : booking.spotId,
+      };
+    });
+  }, [bookings, nowMs, spotById]);
+
+  const activeRows = useMemo(
+    () => bookingRows.filter((row) => visibleBookingStatuses.includes(row.effectiveStatus)),
+    [bookingRows]
+  );
+
+  const historyRows = useMemo(
+    () => bookingRows.filter((row) => historyBookingStatuses.includes(row.effectiveStatus)),
+    [bookingRows]
+  );
+
+  const extensionBooking = useMemo(() => {
+    if (!extensionBookingId) {
+      return null;
+    }
+
+    return activeRows.find((row) => row.booking.id === extensionBookingId)?.booking ?? null;
+  }, [activeRows, extensionBookingId]);
+
+  const extensionSpot = useMemo(() => {
+    if (!extensionBooking) {
+      return null;
+    }
+
+    return spotById.get(extensionBooking.spotId) ?? null;
+  }, [extensionBooking, spotById]);
+
+  const maxExtensionHours = extensionSpot?.spotType === 'premium' ? 4 : 1;
+
   useEffect(() => {
-    if (!selectedSpotId) {
+    const hasActiveBooking = activeRows.some((row) => row.effectiveStatus === 'in_use');
+    if (!hasActiveBooking) {
       return;
     }
 
-    if (!isUuid(selectedSpotId)) {
-      return;
-    }
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
 
-    setForm((current) => ({ ...current, spotId: selectedSpotId }));
-  }, [selectedSpotId]);
-
-  async function handleCreateBooking(event: React.FormEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
-
-    if (!form.spotId.trim()) {
-      showToast({
-        title: 'Spot required',
-        description: 'Choose a spot before creating a booking.',
-        variant: 'warning',
-      });
-      return;
-    }
-
-    setIsSubmitting(true);
-    try {
-      const response = await fetch('/api/bookings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          spotId: form.spotId.trim(),
-          bookingType: form.bookingType,
-          startTime: toIsoDateTime(form.startTime),
-          endTime: toIsoDateTime(form.endTime),
-        }),
-      });
-
-      const payload = (await response.json()) as ApiResponse<Booking> | ApiError;
-      if (!response.ok) {
-        const message = parseErrorMessage(payload, 'Booking could not be created.');
-        const fieldErrors = parseFieldErrors(payload);
-        throw new Error(
-          fieldErrors.length > 0 ? `${message} (${fieldErrors.join(' | ')})` : message
-        );
-      }
-
-      const createdBooking = (payload as ApiResponse<Booking>).data;
-      showToast({
-        title: 'Booking submitted',
-        description:
-          createdBooking.bookingType === 'group'
-            ? 'Group booking is pending approval. Invite at least one member.'
-            : 'Solo booking is reserved.',
-        variant: 'success',
-      });
-
-      if (createdBooking.bookingType === 'group') {
-        setInviteInputs((current) => ({ ...current, [createdBooking.id]: '' }));
-      }
-
-      await loadBookings();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Booking could not be created.';
-      showToast({
-        title: 'Failed to create booking',
-        description: message,
-        variant: 'error',
-      });
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [activeRows]);
 
   async function handleInviteMembers(bookingId: string): Promise<void> {
     const rawInput = inviteInputs[bookingId] ?? '';
@@ -372,130 +415,264 @@ export default function MyBookingsPanel({
     }
   }
 
+  function openExtensionDialog(bookingId: string): void {
+    const bookingRow = activeRows.find((row) => row.booking.id === bookingId);
+    if (!bookingRow || bookingRow.effectiveStatus !== 'in_use') {
+      return;
+    }
+
+    const booking = bookingRow.booking;
+
+    const spot = spotById.get(booking.spotId);
+    if (!spot || !spot.extensionAllowed) {
+      return;
+    }
+
+    setExtensionBookingId(bookingId);
+    setExtensionHours(1);
+    setExtensionError(null);
+  }
+
+  function closeExtensionDialog(): void {
+    if (isExtending) {
+      return;
+    }
+
+    setExtensionBookingId(null);
+    setExtensionHours(1);
+    setExtensionError(null);
+  }
+
+  async function handleConfirmExtension(): Promise<void> {
+    if (!extensionBooking || !extensionSpot) {
+      return;
+    }
+
+    setIsExtending(true);
+    setExtensionError(null);
+
+    try {
+      const nextEndTime = new Date(extensionBooking.endTime);
+      nextEndTime.setHours(nextEndTime.getHours() + extensionHours);
+
+      const response = await fetch(`/api/bookings/${extensionBooking.id}/extensions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          newEndTime: nextEndTime.toISOString(),
+        }),
+      });
+
+      const payload = (await response.json()) as ApiResponse<Booking> | ApiError;
+
+      if (!response.ok) {
+        const message = parseErrorMessage(payload, 'Unable to extend booking right now.');
+        setExtensionError(message);
+        showToast({
+          title: 'Extension failed',
+          description: message,
+          variant: 'error',
+        });
+        return;
+      }
+
+      showToast({
+        title: 'Booking extended',
+        description: `Your booking was extended by ${extensionHours} hour${extensionHours === 1 ? '' : 's'}.`,
+        variant: 'success',
+      });
+
+      closeExtensionDialog();
+      await loadBookings();
+    } catch {
+      const message = 'Unable to extend booking right now.';
+      setExtensionError(message);
+      showToast({
+        title: 'Extension failed',
+        description: message,
+        variant: 'error',
+      });
+    } finally {
+      setIsExtending(false);
+    }
+  }
+
+  function renderParticipantAvatars(row: BookingRowViewModel): React.ReactElement {
+    if (row.booking.bookingType === 'solo') {
+      return (
+        <div className="flex items-center gap-2">
+          <Avatar className="h-8 w-8 bg-primary/15 text-primary">
+            {currentUserAvatarUrl ? (
+              <AvatarImage src={currentUserAvatarUrl} alt="Your avatar" className="object-cover" />
+            ) : null}
+            <AvatarFallback>Y</AvatarFallback>
+          </Avatar>
+          <span className="text-sm text-foreground">You</span>
+        </div>
+      );
+    }
+
+    const members = membersByBookingId[row.booking.id] ?? [];
+    const approvedRemainder = Math.max(row.booking.approvedMembersCount - members.length, 0);
+    const memberItems: AvatarGroupItem[] = [
+      { id: `booking-${row.booking.id}-you`, label: 'You', src: currentUserAvatarUrl },
+      ...members.map((member) => ({
+        id: member.memberId,
+        label: member.memberId,
+      })),
+      ...Array.from({ length: approvedRemainder }, (_, index) => ({
+        id: `booking-${row.booking.id}-approved-${index}`,
+        label: 'Member',
+      })),
+    ];
+
+    return <AvatarGroup items={memberItems} maxVisible={4} size="md" className="items-center" />;
+  }
+
+  function renderBookingStatusBadge(status: Booking['status']): React.ReactElement {
+    return <Badge variant={bookingStatusVariantMap[status]}>{bookingStatusLabelMap[status]}</Badge>;
+  }
+
+  function renderActionsCell(row: BookingRowViewModel): React.ReactElement {
+    const bookingSpot = spotById.get(row.booking.spotId);
+    const canExtendBooking =
+      row.effectiveStatus === 'in_use' && Boolean(bookingSpot?.extensionAllowed);
+    const members = membersByBookingId[row.booking.id] ?? [];
+    const pendingMembers = members.filter(
+      (member) => member.inviteStatus === GROUP_BOOKING_STATE_MODEL.invited
+    ).length;
+    const approvedMembers = members.filter(
+      (member) => member.inviteStatus === GROUP_BOOKING_STATE_MODEL.approved
+    ).length;
+
+    return (
+      <div className="grid gap-2">
+        {row.effectiveStatus === 'in_use' ? (
+          <span className="text-xs font-semibold text-foreground">
+            {getRemainingTimeLabel(row.booking.endTime, nowMs)}
+          </span>
+        ) : null}
+
+        {canExtendBooking ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => openExtensionDialog(row.booking.id)}
+          >
+            Extend Booking
+          </Button>
+        ) : null}
+
+        {row.booking.bookingType === 'group' ? (
+          <>
+            <div className="flex flex-wrap gap-2">
+              <Badge variant="secondary">Pending: {pendingMembers}</Badge>
+              <Badge variant="default">Approved: {approvedMembers}</Badge>
+            </div>
+            {row.effectiveStatus === GROUP_BOOKING_STATE_MODEL.pending ? (
+              <div className="grid gap-2">
+                <textarea
+                  id={`invite-${row.booking.id}`}
+                  rows={2}
+                  value={inviteInputs[row.booking.id] ?? ''}
+                  onChange={(event) =>
+                    setInviteInputs((current) => ({
+                      ...current,
+                      [row.booking.id]: event.target.value,
+                    }))
+                  }
+                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                  placeholder="Member UUIDs (comma or space separated)"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => void handleInviteMembers(row.booking.id)}
+                  disabled={busyBookingId === row.booking.id}
+                >
+                  {busyBookingId === row.booking.id ? 'Inviting...' : 'Invite Members'}
+                </Button>
+              </div>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+    );
+  }
+
+  function renderBookingTable(rows: BookingRowViewModel[], emptyLabel: string): React.ReactElement {
+    if (rows.length === 0) {
+      return <p className="text-sm text-muted-foreground">{emptyLabel}</p>;
+    }
+
+    return (
+      <div className="space-y-4">
+        <div className="space-y-3 md:hidden">
+          {rows.map((row) => (
+            <article
+              key={row.booking.id}
+              className="rounded-lg border border-border bg-muted/15 p-4"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-foreground">{row.spotLabel}</p>
+                {renderBookingStatusBadge(row.effectiveStatus)}
+              </div>
+              <div className="mt-3 grid gap-2 text-sm text-muted-foreground">
+                <p>Start: {row.startLabel}</p>
+                <p>Duration: {row.durationLabel}</p>
+                <div className="flex items-center gap-2">
+                  <span>Participants:</span>
+                  {renderParticipantAvatars(row)}
+                </div>
+              </div>
+              <div className="mt-3">{renderActionsCell(row)}</div>
+            </article>
+          ))}
+        </div>
+
+        <div className="hidden overflow-x-auto md:block">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-border">
+                <th className="pb-3 font-medium text-muted-foreground">Spot</th>
+                <th className="pb-3 font-medium text-muted-foreground">Duration</th>
+                <th className="pb-3 font-medium text-muted-foreground">Start Time</th>
+                <th className="pb-3 font-medium text-muted-foreground">Participants</th>
+                <th className="pb-3 font-medium text-muted-foreground">Status</th>
+                <th className="pb-3 font-medium text-muted-foreground">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) => (
+                <tr
+                  key={row.booking.id}
+                  className={index === rows.length - 1 ? '' : 'border-b border-border'}
+                >
+                  <td className="py-3 text-foreground">{row.spotLabel}</td>
+                  <td className="py-3 text-muted-foreground">{row.durationLabel}</td>
+                  <td className="py-3 text-muted-foreground">{row.startLabel}</td>
+                  <td className="py-3">{renderParticipantAvatars(row)}</td>
+                  <td className="py-3">{renderBookingStatusBadge(row.effectiveStatus)}</td>
+                  <td className="py-3">{renderActionsCell(row)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="mt-8 grid gap-6">
-      {selectedSpotId ? (
-        <Alert className="border-primary/30 bg-primary/10">
-          <AlertTitle>Spot selected</AlertTitle>
-          <AlertDescription>
-            The booking form is prefilled with spot ID{' '}
-            <span className="font-semibold">{selectedSpotId}</span>.
-          </AlertDescription>
-        </Alert>
-      ) : null}
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="tracking-tight">Create Booking</CardTitle>
-          <CardDescription>
-            Group bookings enter {bookingStatusLabelMap.pending_approval} and finalize after one
-            member approves.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form className="grid gap-4" onSubmit={(event) => void handleCreateBooking(event)}>
-            <div className="grid gap-2">
-              <label htmlFor="booking-spot-id" className="text-sm font-medium text-foreground">
-                Spot title
-              </label>
-              <select
-                id="booking-spot-id"
-                value={form.spotId}
-                onChange={(event) =>
-                  setForm((current) => ({ ...current, spotId: event.target.value }))
-                }
-                className="h-10 rounded-md border border-border bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-                disabled={spotsLoading}
-              >
-                {spotsLoading ? (
-                  <option value="">Loading spots…</option>
-                ) : spotOptions.length === 0 ? (
-                  <option value="">No spots available</option>
-                ) : (
-                  spotOptions.map((spot) => (
-                    <option key={spot.id} value={spot.id}>
-                      {spot.title} — {spot.location}
-                    </option>
-                  ))
-                )}
-              </select>
-            </div>
-
-            <div className="grid gap-2">
-              <span className="text-sm font-medium text-foreground">Booking type</span>
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant={form.bookingType === 'group' ? 'default' : 'outline'}
-                  onClick={() => setForm((current) => ({ ...current, bookingType: 'group' }))}
-                >
-                  Group
-                </Button>
-                <Button
-                  type="button"
-                  variant={form.bookingType === 'solo' ? 'default' : 'outline'}
-                  onClick={() => setForm((current) => ({ ...current, bookingType: 'solo' }))}
-                >
-                  Solo
-                </Button>
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="grid gap-2">
-                <label htmlFor="booking-start-time" className="text-sm font-medium text-foreground">
-                  Start time
-                </label>
-                <input
-                  id="booking-start-time"
-                  type="datetime-local"
-                  value={form.startTime}
-                  onChange={(event) =>
-                    setForm((current) => ({
-                      ...current,
-                      startTime: event.target.value,
-                    }))
-                  }
-                  className="h-10 rounded-md border border-border bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-                />
-              </div>
-              <div className="grid gap-2">
-                <label htmlFor="booking-end-time" className="text-sm font-medium text-foreground">
-                  End time
-                </label>
-                <input
-                  id="booking-end-time"
-                  type="datetime-local"
-                  value={form.endTime}
-                  onChange={(event) =>
-                    setForm((current) => ({
-                      ...current,
-                      endTime: event.target.value,
-                    }))
-                  }
-                  className="h-10 rounded-md border border-border bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-                />
-              </div>
-            </div>
-
-            <div className="flex justify-start">
-              <Button type="submit" disabled={isSubmitting || spotsLoading || !form.spotId}>
-                {isSubmitting ? 'Submitting…' : spotsLoading ? 'Loading spots…' : 'Submit Booking'}
-              </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
-
       <Card>
         <CardHeader>
           <CardTitle className="tracking-tight">My Bookings</CardTitle>
-          <CardDescription>
-            Track invited, approved, pending, and finalized states for your group bookings.
-          </CardDescription>
+          <CardDescription>Track active and past bookings in one place.</CardDescription>
         </CardHeader>
         <CardContent>
-          {isLoading ? <p className="text-sm text-muted-foreground">Loading bookings...</p> : null}
+          {isLoading ? <BookingTableSkeleton /> : null}
 
           {!isLoading && errorMessage ? (
             <Alert className="border-destructive/40 bg-destructive/10">
@@ -504,112 +681,117 @@ export default function MyBookingsPanel({
             </Alert>
           ) : null}
 
-          {!isLoading && !errorMessage && bookings.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No bookings yet. Submit a booking above to start the group captain workflow.
-            </p>
-          ) : null}
+          {!isLoading && !errorMessage ? (
+            <Tabs
+              value={activeTab}
+              onValueChange={(value) => setActiveTab(value as BookingTab)}
+              className="w-full"
+            >
+              <TabsList>
+                <TabsTrigger value="active">Active</TabsTrigger>
+                <TabsTrigger value="history">History</TabsTrigger>
+              </TabsList>
 
-          {!isLoading && !errorMessage && bookings.length > 0 ? (
-            <ul className="grid gap-4">
-              {bookings.map((booking) => {
-                const members = membersByBookingId[booking.id] ?? [];
-                const pendingMembers = members.filter(
-                  (member) => member.inviteStatus === GROUP_BOOKING_STATE_MODEL.invited
-                ).length;
-                const approvedMembers = members.filter(
-                  (member) => member.inviteStatus === GROUP_BOOKING_STATE_MODEL.approved
-                ).length;
+              <TabsContent value="active">
+                {renderBookingTable(
+                  activeRows,
+                  'No active or scheduled bookings yet. Create a booking to see upcoming sessions here.'
+                )}
+              </TabsContent>
 
-                return (
-                  <li key={booking.id} className="rounded-lg border border-border bg-muted/15 p-4">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant={bookingStatusVariantMap[booking.status]}>
-                        {bookingStatusLabelMap[booking.status]}
-                      </Badge>
-                      <Badge variant="outline">
-                        {booking.bookingType === 'group' ? 'Group' : 'Solo'}
-                      </Badge>
-                    </div>
-
-                    <p className="mt-3 text-sm text-foreground">Booking ID: {booking.id}</p>
-                    <p className="mt-1 text-sm text-muted-foreground">Spot: {booking.spotId}</p>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {new Date(booking.startTime).toLocaleString()} to{' '}
-                      {new Date(booking.endTime).toLocaleString()}
-                    </p>
-
-                    {booking.bookingType === 'group' ? (
-                      <div className="mt-4 grid gap-3">
-                        <div className="flex flex-wrap gap-2">
-                          <Badge variant="secondary">Invited pending: {pendingMembers}</Badge>
-                          <Badge variant="default">Approved: {approvedMembers}</Badge>
-                        </div>
-
-                        {members.length > 0 ? (
-                          <ul className="grid gap-2">
-                            {members.map((member) => (
-                              <li
-                                key={`${member.bookingId}-${member.memberId}`}
-                                className="flex items-center justify-between rounded-md border border-border px-3 py-2"
-                              >
-                                <span className="truncate text-sm text-foreground">
-                                  {member.memberId}
-                                </span>
-                                <Badge variant={inviteStatusVariantMap[member.inviteStatus]}>
-                                  {inviteStatusLabelMap[member.inviteStatus]}
-                                </Badge>
-                              </li>
-                            ))}
-                          </ul>
-                        ) : (
-                          <p className="text-sm text-muted-foreground">
-                            No members invited yet. Invite at least one member to satisfy group
-                            rules.
-                          </p>
-                        )}
-
-                        {booking.status === GROUP_BOOKING_STATE_MODEL.pending ? (
-                          <div className="grid gap-2">
-                            <label
-                              htmlFor={`invite-${booking.id}`}
-                              className="text-sm font-medium text-foreground"
-                            >
-                              Invite member UUIDs (comma or space separated)
-                            </label>
-                            <textarea
-                              id={`invite-${booking.id}`}
-                              rows={3}
-                              value={inviteInputs[booking.id] ?? ''}
-                              onChange={(event) =>
-                                setInviteInputs((current) => ({
-                                  ...current,
-                                  [booking.id]: event.target.value,
-                                }))
-                              }
-                              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-                              placeholder="22222222-2222-4222-8222-222222222222, 33333333-3333-4333-8333-333333333333"
-                            />
-                            <div>
-                              <Button
-                                type="button"
-                                onClick={() => void handleInviteMembers(booking.id)}
-                                disabled={busyBookingId === booking.id}
-                              >
-                                {busyBookingId === booking.id ? 'Inviting...' : 'Invite Members'}
-                              </Button>
-                            </div>
-                          </div>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
+              <TabsContent value="history">
+                {renderBookingTable(
+                  historyRows,
+                  'No booking history yet. Completed, canceled, and expired bookings will appear here.'
+                )}
+              </TabsContent>
+            </Tabs>
           ) : null}
         </CardContent>
       </Card>
+
+      <Dialog
+        open={Boolean(extensionBooking && extensionSpot)}
+        onOpenChange={(open) => !open && closeExtensionDialog()}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Extend Booking</DialogTitle>
+            <DialogDescription>
+              {extensionSpot?.spotType === 'premium'
+                ? 'Premium spots can be extended up to 4 hours.'
+                : 'Standard spots can be extended by 1 hour only.'}
+            </DialogDescription>
+          </DialogHeader>
+
+          {extensionSpot && extensionBooking ? (
+            <div className="grid gap-3">
+              <p className="text-sm text-muted-foreground">
+                {extensionSpot.title} - {extensionSpot.location}
+              </p>
+
+              {maxExtensionHours > 1 ? (
+                <div className="grid gap-2">
+                  <label htmlFor="extension-hours" className="text-sm font-medium text-foreground">
+                    Extension duration
+                  </label>
+                  <select
+                    id="extension-hours"
+                    value={extensionHours}
+                    onChange={(event) => setExtensionHours(Number(event.target.value))}
+                    className="h-10 rounded-md border border-border bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                    disabled={isExtending}
+                  >
+                    {Array.from({ length: maxExtensionHours }, (_, index) => index + 1).map(
+                      (value) => (
+                        <option key={value} value={value}>
+                          {value} hour{value === 1 ? '' : 's'}
+                        </option>
+                      )
+                    )}
+                  </select>
+                </div>
+              ) : null}
+
+              <p className="text-sm font-medium text-foreground">
+                Use {extensionSpot.extensionTicketCost} ticket
+                {extensionSpot.extensionTicketCost === 1 ? '' : 's'} to extend
+                {maxExtensionHours > 1
+                  ? ` by ${extensionHours} hour${extensionHours === 1 ? '' : 's'}`
+                  : ''}
+                .
+              </p>
+
+              {extensionError ? (
+                <Alert className="border-destructive/40 bg-destructive/10">
+                  <AlertTitle>Unable to extend booking</AlertTitle>
+                  <AlertDescription>{extensionError}</AlertDescription>
+                </Alert>
+              ) : null}
+            </div>
+          ) : null}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={closeExtensionDialog}
+              disabled={isExtending}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={() => void handleConfirmExtension()}
+              disabled={isExtending || !extensionBooking || !extensionSpot}
+            >
+              {isExtending
+                ? 'Extending...'
+                : `Use ${extensionSpot?.extensionTicketCost ?? 0} ticket${(extensionSpot?.extensionTicketCost ?? 0) === 1 ? '' : 's'} to extend`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

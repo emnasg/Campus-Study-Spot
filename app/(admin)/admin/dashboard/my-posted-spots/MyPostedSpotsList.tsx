@@ -8,6 +8,11 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/components/ui/toast';
 import type { ApiResponse, SpotMineSummaryItem, SpotStatus } from '@/types';
+import {
+  formatOperatingWindowForDisplay,
+  formatTimeForDisplay,
+  isWithinOperatingHoursNow,
+} from '@/lib/utils/operating-hours';
 
 const spotStatusLabels: Record<SpotStatus, string> = {
   draft: 'Draft',
@@ -26,6 +31,26 @@ const spotStatusColors: Record<SpotStatus, string> = {
   in_use: 'default',
   maintenance: 'destructive',
 };
+
+function getEffectiveStatusDisplay(spot: SpotMineSummaryItem['spot']): {
+  label: string;
+  variant: string;
+} {
+  const isOutsideOperatingHours =
+    spot.status === 'available' && !isWithinOperatingHoursNow(spot.openFrom, spot.openUntil);
+
+  if (isOutsideOperatingHours) {
+    return {
+      label: `Opens ${formatTimeForDisplay(spot.openFrom)}`,
+      variant: 'secondary',
+    };
+  }
+
+  return {
+    label: spotStatusLabels[spot.status],
+    variant: spotStatusColors[spot.status],
+  };
+}
 
 export default function MyPostedSpotsList() {
   const { showToast } = useToast();
@@ -139,6 +164,7 @@ export default function MyPostedSpotsList() {
     <div className="space-y-4">
       {spotSummaries.map((summary) => {
         const spot = summary.spot;
+        const statusDisplay = getEffectiveStatusDisplay(spot);
 
         return (
           <Card key={spot.id}>
@@ -148,9 +174,7 @@ export default function MyPostedSpotsList() {
                   <CardTitle className="text-xl">{spot.title}</CardTitle>
                   <CardDescription>{spot.location}</CardDescription>
                 </div>
-                <Badge variant={spotStatusColors[spot.status] as any}>
-                  {spotStatusLabels[spot.status]}
-                </Badge>
+                <Badge variant={statusDisplay.variant as any}>{statusDisplay.label}</Badge>
               </div>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -192,7 +216,7 @@ export default function MyPostedSpotsList() {
                 <div>
                   <p className="text-muted-foreground">Open Window</p>
                   <p className="font-medium">
-                    {spot.openFrom} – {spot.openUntil}
+                    {formatOperatingWindowForDisplay(spot.openFrom, spot.openUntil)}
                   </p>
                 </div>
                 <div>

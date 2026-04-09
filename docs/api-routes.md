@@ -248,6 +248,9 @@ interface ApiError {
   spotType: "standard" | "premium";
   experienceFeatures?: string[];  // default []
   restrictions?: string[];        // default []
+  allowedBookingMode: "solo" | "group" | "both";
+  defaultBookingHours: number;    // integer >= 1
+  maxBookingHours: number;        // integer >= 1 and >= defaultBookingHours
   extensionAllowed: boolean;
   extensionTicketCost?: number;   // integer ≥ 0, default 0
   openFrom: string;           // HH:MM or HH:MM:SS
@@ -304,6 +307,11 @@ Media list responses include `signedUrl` for preview rendering in authenticated 
 **Booking type rules:**
 - **Solo**: `status` is set to `reserved` immediately.
 - **Group**: `status` is set to `pending_approval`; `captainId` is set to the creating student's ID. Captains must invite at least one additional member for a valid group workflow.
+- **Spot policy mode enforcement**:
+  - `solo`: only solo bookings are allowed.
+  - `group`: only group bookings are allowed, and only one overlapping active booking can exist for the same time range.
+  - `both`: both solo and group bookings are allowed.
+- **Initial duration**: initial booking length cannot exceed the spot's `maxBookingHours`.
 
 **POST `/api/bookings/[id]/members` request body:**
 
@@ -329,7 +337,11 @@ Media list responses include `signedUrl` for preview rendering in authenticated 
 
 **Availability rules:**
 - The spot must exist and be in `available` status.
-- The requested time range must not overlap any existing `pending_approval`, `reserved`, or `in_use` booking on the same spot.
+- The requested booking window must stay within the spot operating hours (`openFrom` to `openUntil`) in campus time (`America/Halifax`).
+- Capacity is enforced across overlapping `pending_approval`, `reserved`, and `in_use` bookings.
+  - Solo bookings consume 1 seat.
+  - Group bookings consume captain + invited seats (`pending` + `approved` invites count immediately).
+  - Requests that exceed spot capacity for the selected time range are rejected with `409`.
 
 **Common booking route error statuses:**
 - `401` unauthenticated
@@ -477,6 +489,9 @@ interface ApiError {
   spotType: "standard" | "premium";
   experienceFeatures?: string[];  // default []
   restrictions?: string[];        // default []
+  allowedBookingMode: "solo" | "group" | "both";
+  defaultBookingHours: number;    // integer >= 1
+  maxBookingHours: number;        // integer >= 1 and >= defaultBookingHours
   extensionAllowed: boolean;
   extensionTicketCost?: number;   // integer ≥ 0, default 0
   openFrom: string;           // HH:MM or HH:MM:SS
@@ -505,6 +520,8 @@ interface ApiError {
 **Booking type rules:**
 - **Solo**: `status` is set to `reserved` immediately.
 - **Group**: `status` is set to `pending_approval`; `captainId` is set to the creating student's ID. The booking finalises once at least one invited member approves.
+- Spot-level policy mode (`allowedBookingMode`) controls whether solo, group, or both booking types are permitted.
+- Initial booking duration cannot exceed `maxBookingHours` configured on the spot.
 
 ### Subscriptions
 

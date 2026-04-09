@@ -17,6 +17,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import type { Booking, ApiResponse, ApiError } from '@/types';
 import { createClient } from '@/lib/supabase/server';
 import { isRlsPolicyDenied, logRlsPolicyDenied } from '@/lib/supabase/rls';
+import { isBookingWindowWithinOperatingHours } from '@/lib/utils/operating-hours';
 import { z } from 'zod';
 
 const createBookingSchema = z
@@ -64,6 +65,11 @@ interface BookingRow {
 interface SpotAvailabilityRow {
   id: string;
   status: string;
+  capacity: number;
+  allowed_booking_mode: 'solo' | 'group' | 'both';
+  max_booking_hours: number;
+  open_from: string;
+  open_until: string;
 }
 
 interface PostgrestLikeError {
@@ -71,7 +77,15 @@ interface PostgrestLikeError {
   constraint?: string;
 }
 
-const BOOKING_OVERLAP_CONSTRAINT = 'bookings_spot_active_time_no_overlap';
+interface OverlappingBookingRow {
+  id: string;
+  booking_type: Booking['bookingType'];
+}
+
+interface BookingMemberCountRow {
+  booking_id: string;
+  count: number;
+}
 
 function isBookingOverlapConstraintViolation(error: unknown): error is PostgrestLikeError {
   if (!error || typeof error !== 'object') {
@@ -79,7 +93,34 @@ function isBookingOverlapConstraintViolation(error: unknown): error is Postgrest
   }
 
   const pgError = error as PostgrestLikeError;
-  return pgError.code === '23P01' || pgError.constraint === BOOKING_OVERLAP_CONSTRAINT;
+  return pgError.code === '23P01' || pgError.constraint === 'bookings_spot_active_time_no_overlap';
+}
+
+function getBookingDurationHours(startTime: string, endTime: string): number {
+  return (new Date(endTime).getTime() - new Date(startTime).getTime()) / (1000 * 60 * 60);
+}
+
+function bookingTypeAllowed(
+  allowedBookingMode: SpotAvailabilityRow['allowed_booking_mode'],
+  bookingType: Booking['bookingType']
+): boolean {
+  if (allowedBookingMode === 'both') {
+    return true;
+  }
+  return allowedBookingMode === bookingType;
+}
+
+function calculateSeatUsage(
+  overlappingBookings: OverlappingBookingRow[],
+  memberCountsByBookingId: Map<string, number>
+): number {
+  return overlappingBookings.reduce((sum, booking) => {
+    if (booking.booking_type === 'solo') {
+      return sum + 1;
+    }
+
+    return sum + 1 + (memberCountsByBookingId.get(booking.id) ?? 0);
+  }, 0);
 }
 
 function toBooking(row: BookingRow): Booking {
@@ -205,7 +246,7 @@ export async function POST(request: NextRequest) {
 
     const { data: spot, error: spotError } = await supabase
       .from('spots')
-      .select('id,status')
+      .select('id,status,capacity,allowed_booking_mode,max_booking_hours,open_from,open_until')
       .eq('id', spotId)
       .single<SpotAvailabilityRow>();
 
@@ -235,14 +276,64 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (!isBookingWindowWithinOperatingHours(startTime, endTime, spot.open_from, spot.open_until)) {
+      return NextResponse.json(
+        {
+          error: 'Bad Request',
+          message: `Selected time must be within spot operating hours (${spot.open_from} - ${spot.open_until}).`,
+          statusCode: 400,
+          fieldErrors: {
+            startTime: ['Booking must start within operating hours.'],
+            endTime: ['Booking must end within operating hours.'],
+          },
+        } satisfies ApiError,
+        { status: 400 }
+      );
+    }
+
+    if (!bookingTypeAllowed(spot.allowed_booking_mode, bookingType)) {
+      const modeLabel =
+        spot.allowed_booking_mode === 'both'
+          ? 'solo or group'
+          : spot.allowed_booking_mode === 'solo'
+            ? 'solo'
+            : 'group';
+
+      return NextResponse.json(
+        {
+          error: 'Conflict',
+          message: `This spot only supports ${modeLabel} bookings.`,
+          statusCode: 409,
+          fieldErrors: {
+            bookingType: [`This spot only supports ${modeLabel} bookings.`],
+          },
+        } satisfies ApiError,
+        { status: 409 }
+      );
+    }
+
+    const durationHours = getBookingDurationHours(startTime, endTime);
+    if (durationHours > spot.max_booking_hours) {
+      return NextResponse.json(
+        {
+          error: 'Bad Request',
+          message: `Initial booking duration cannot exceed ${spot.max_booking_hours} hour(s) for this spot.`,
+          statusCode: 400,
+          fieldErrors: {
+            endTime: [`Maximum initial duration is ${spot.max_booking_hours} hour(s).`],
+          },
+        } satisfies ApiError,
+        { status: 400 }
+      );
+    }
+
     const { data: overlappingBookings, error: overlapError } = await supabase
       .from('bookings')
-      .select('id')
+      .select('id,booking_type')
       .eq('spot_id', spotId)
       .in('status', ['pending_approval', 'reserved', 'in_use'])
       .lt('start_time', endTime)
-      .gt('end_time', startTime)
-      .limit(1);
+      .gt('end_time', startTime);
 
     if (overlapError) {
       if (isRlsPolicyDenied(overlapError)) {
@@ -259,11 +350,62 @@ export async function POST(request: NextRequest) {
       throw overlapError;
     }
 
-    if (overlappingBookings && overlappingBookings.length > 0) {
+    if (
+      spot.allowed_booking_mode === 'group' &&
+      overlappingBookings &&
+      overlappingBookings.length
+    ) {
       return NextResponse.json(
         {
           error: 'Conflict',
-          message: 'This spot is already booked for the selected time range',
+          message: 'Group-only spots can only have one active booking at a time for a time range.',
+          statusCode: 409,
+        },
+        { status: 409 }
+      );
+    }
+
+    const overlappingRows = (overlappingBookings ?? []) as OverlappingBookingRow[];
+    const overlappingIds = overlappingRows.map((booking) => booking.id);
+    let memberCountsByBookingId = new Map<string, number>();
+
+    if (overlappingIds.length > 0) {
+      const { data: memberCounts, error: memberCountError } = await supabase
+        .from('booking_members')
+        .select('booking_id,count:member_id.count()')
+        .in('booking_id', overlappingIds)
+        .in('invite_status', ['pending', 'approved']);
+
+      if (memberCountError) {
+        if (isRlsPolicyDenied(memberCountError)) {
+          logRlsPolicyDenied('POST /api/bookings (capacity member counts)', memberCountError);
+          return NextResponse.json(
+            {
+              error: 'Forbidden',
+              message: 'Booking capacity check blocked by policy',
+              statusCode: 403,
+            },
+            { status: 403 }
+          );
+        }
+        throw memberCountError;
+      }
+
+      memberCountsByBookingId = new Map(
+        ((memberCounts ?? []) as BookingMemberCountRow[]).map((row) => [
+          row.booking_id,
+          row.count ?? 0,
+        ])
+      );
+    }
+
+    const usedSeats = calculateSeatUsage(overlappingRows, memberCountsByBookingId);
+    const requestedSeats = 1;
+    if (usedSeats + requestedSeats > spot.capacity) {
+      return NextResponse.json(
+        {
+          error: 'Conflict',
+          message: 'This spot has reached capacity for the selected time range.',
           statusCode: 409,
         },
         { status: 409 }
