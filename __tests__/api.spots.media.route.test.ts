@@ -1,6 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET, POST } from '@/app/api/spots/[id]/media/route';
 
+const {
+  mockIsCloudinaryConfigured,
+  mockUploadImageToCloudinary,
+  mockBuildImageVariantUrls,
+  mockDeleteCloudinaryImage,
+} = vi.hoisted(() => ({
+  mockIsCloudinaryConfigured: vi.fn(),
+  mockUploadImageToCloudinary: vi.fn(),
+  mockBuildImageVariantUrls: vi.fn(),
+  mockDeleteCloudinaryImage: vi.fn(),
+}));
+
 const mockGetUser = vi.fn();
 const mockFrom = vi.fn();
 const mockStorageFrom = vi.fn();
@@ -18,6 +30,7 @@ const mockMediaInsertSingle = vi.fn();
 
 const mockUpload = vi.fn();
 const mockRemove = vi.fn();
+const mockCreateSignedUrl = vi.fn();
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => ({
@@ -31,16 +44,28 @@ vi.mock('@/lib/supabase/server', () => ({
   })),
 }));
 
+vi.mock('@/lib/media/cloudinary', () => ({
+  isCloudinaryConfigured: mockIsCloudinaryConfigured,
+  uploadImageToCloudinary: mockUploadImageToCloudinary,
+  buildImageVariantUrls: mockBuildImageVariantUrls,
+  deleteCloudinaryImage: mockDeleteCloudinaryImage,
+}));
+
 const spotId = '11111111-1111-1111-1111-111111111111';
 
 const mediaRow = {
   id: 'media-1',
   spot_id: spotId,
   storage_path: `${spotId}/media-file.png`,
+  media_provider: 'supabase',
+  cloudinary_public_id: null,
+  optimized_variants: null,
   media_type: 'image',
   display_order: 0,
   uploaded_by: 'admin-1',
   created_at: '2026-03-26T12:10:00.000Z',
+  updated_at: '2026-03-26T12:10:00.000Z',
+  updated_by: 'admin-1',
 };
 
 describe('app/api/spots/[id]/media route', () => {
@@ -77,10 +102,40 @@ describe('app/api/spots/[id]/media route', () => {
     mockStorageFrom.mockReturnValue({
       upload: mockUpload,
       remove: mockRemove,
+      createSignedUrl: mockCreateSignedUrl,
     });
 
     mockUpload.mockResolvedValue({ data: { path: mediaRow.storage_path }, error: null });
     mockRemove.mockResolvedValue({ data: null, error: null });
+    mockIsCloudinaryConfigured.mockReturnValue(false);
+    mockUploadImageToCloudinary.mockResolvedValue({
+      publicId: `spot-media/${spotId}/cloudinary-image`,
+      secureUrl: 'https://res.cloudinary.com/demo/image/upload/spot-media/cloudinary-image.jpg',
+      variants: {
+        thumb: {
+          webp: 'https://res.cloudinary.com/demo/image/upload/w_320/spot-media/cloudinary-image.webp',
+          avif: 'https://res.cloudinary.com/demo/image/upload/w_320/spot-media/cloudinary-image.avif',
+        },
+        card: {
+          webp: 'https://res.cloudinary.com/demo/image/upload/w_640/spot-media/cloudinary-image.webp',
+          avif: 'https://res.cloudinary.com/demo/image/upload/w_640/spot-media/cloudinary-image.avif',
+        },
+        full: {
+          webp: 'https://res.cloudinary.com/demo/image/upload/w_1280/spot-media/cloudinary-image.webp',
+          avif: 'https://res.cloudinary.com/demo/image/upload/w_1280/spot-media/cloudinary-image.avif',
+        },
+      },
+    });
+    mockBuildImageVariantUrls.mockReturnValue({
+      thumb: { webp: 'thumb-webp', avif: 'thumb-avif' },
+      card: { webp: 'card-webp', avif: 'card-avif' },
+      full: { webp: 'full-webp', avif: 'full-avif' },
+    });
+    mockDeleteCloudinaryImage.mockResolvedValue(undefined);
+    mockCreateSignedUrl.mockResolvedValue({
+      data: { signedUrl: 'https://signed.example/media-file.png' },
+      error: null,
+    });
     mockMediaOrder.mockResolvedValue({ data: [mediaRow], error: null });
   });
 
@@ -109,6 +164,7 @@ describe('app/api/spots/[id]/media route', () => {
     expect(response.status).toBe(200);
     expect(body.data).toHaveLength(1);
     expect(body.data[0].mediaType).toBe('image');
+    expect(body.data[0].signedUrl).toBe('https://signed.example/media-file.png');
   });
 
   it('returns 403 when GET spot lookup is denied by RLS', async () => {
@@ -170,7 +226,7 @@ describe('app/api/spots/[id]/media route', () => {
 
   it('returns 400 for unsupported file type', async () => {
     mockGetUser.mockResolvedValue({
-      data: { user: { id: 'admin-1', user_metadata: { role: 'admin' } } },
+      data: { user: { id: 'admin-1', app_metadata: { role: 'admin' }, user_metadata: {} } },
       error: null,
     });
     mockSpotSingle.mockResolvedValue({
@@ -196,7 +252,7 @@ describe('app/api/spots/[id]/media route', () => {
 
   it('returns 201 for successful media upload', async () => {
     mockGetUser.mockResolvedValue({
-      data: { user: { id: 'admin-1', user_metadata: { role: 'admin' } } },
+      data: { user: { id: 'admin-1', app_metadata: { role: 'admin' }, user_metadata: {} } },
       error: null,
     });
     mockSpotSingle.mockResolvedValue({
@@ -218,8 +274,52 @@ describe('app/api/spots/[id]/media route', () => {
 
     expect(response.status).toBe(201);
     expect(body.data.mediaType).toBe('image');
+    expect(body.data.updatedBy).toBe('admin-1');
     expect(mockUpload).toHaveBeenCalled();
     expect(mockMediaInsert).toHaveBeenCalled();
+  });
+
+  it('uploads images to Cloudinary when configured', async () => {
+    mockIsCloudinaryConfigured.mockReturnValue(true);
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'admin-1', app_metadata: { role: 'admin' }, user_metadata: {} } },
+      error: null,
+    });
+    mockSpotSingle.mockResolvedValue({
+      data: { id: spotId, admin_owner_id: 'admin-1' },
+      error: null,
+    });
+
+    mockMediaInsertSingle.mockResolvedValue({
+      data: {
+        ...mediaRow,
+        media_provider: 'cloudinary',
+        cloudinary_public_id: 'spot-media/some-image-id',
+        optimized_variants: {
+          thumb: { webp: 'thumb-webp', avif: 'thumb-avif' },
+          card: { webp: 'card-webp', avif: 'card-avif' },
+          full: { webp: 'full-webp', avif: 'full-avif' },
+        },
+      },
+      error: null,
+    });
+
+    const formData = new FormData();
+    formData.append('file', new File(['abc'], 'image.png', { type: 'image/png' }));
+    formData.append('displayOrder', '0');
+
+    const request = new Request(`http://localhost:3000/api/spots/${spotId}/media`, {
+      method: 'POST',
+      body: formData,
+    }) as never;
+
+    const response = await POST(request, { params: Promise.resolve({ id: spotId }) } as never);
+    const body = await response.json();
+
+    expect(response.status).toBe(201);
+    expect(body.data.provider).toBe('cloudinary');
+    expect(mockUploadImageToCloudinary).toHaveBeenCalled();
+    expect(mockUpload).not.toHaveBeenCalled();
   });
 
   it('returns 500 when POST spot lookup has operational error', async () => {
@@ -246,5 +346,38 @@ describe('app/api/spots/[id]/media route', () => {
 
     expect(response.status).toBe(500);
     expect(body.error).toBe('Internal Server Error');
+  });
+
+  it('deletes uploaded cloudinary image when metadata insert fails', async () => {
+    mockIsCloudinaryConfigured.mockReturnValue(true);
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'admin-1', app_metadata: { role: 'admin' }, user_metadata: {} } },
+      error: null,
+    });
+    mockSpotSingle.mockResolvedValue({
+      data: { id: spotId, admin_owner_id: 'admin-1' },
+      error: null,
+    });
+    mockMediaInsertSingle.mockResolvedValue({
+      data: null,
+      error: { code: '23505', message: 'duplicate key value violates unique constraint' },
+    });
+
+    const formData = new FormData();
+    formData.append('file', new File(['abc'], 'image.png', { type: 'image/png' }));
+    formData.append('displayOrder', '0');
+
+    const request = new Request(`http://localhost:3000/api/spots/${spotId}/media`, {
+      method: 'POST',
+      body: formData,
+    }) as never;
+
+    const response = await POST(request, { params: Promise.resolve({ id: spotId }) } as never);
+    const body = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(body.message).toBe('Failed to save cloud image metadata');
+    expect(mockDeleteCloudinaryImage).toHaveBeenCalledWith(`spot-media/${spotId}/cloudinary-image`);
+    expect(mockRemove).not.toHaveBeenCalled();
   });
 });

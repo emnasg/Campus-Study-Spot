@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { GET } from '@/app/api/spots/[id]/route';
+import { GET, PATCH } from '@/app/api/spots/[id]/route';
 
 const mockGetUser = vi.fn();
 const mockFrom = vi.fn();
@@ -7,6 +7,10 @@ const mockFrom = vi.fn();
 const mockSpotSingle = vi.fn();
 const mockSpotEq = vi.fn();
 const mockSpotSelect = vi.fn();
+const mockSpotUpdate = vi.fn();
+const mockSpotUpdateEq = vi.fn();
+const mockSpotUpdateSelect = vi.fn();
+const mockSpotUpdateSingle = vi.fn();
 
 const mockMediaOrder = vi.fn();
 const mockMediaEq = vi.fn();
@@ -26,6 +30,8 @@ const spotId = '11111111-1111-1111-1111-111111111111';
 const spotRow = {
   id: spotId,
   admin_owner_id: 'admin-1',
+  created_by: 'admin-1',
+  updated_by: 'admin-1',
   title: 'Library Quiet Pod',
   location: 'Level 2, East Wing',
   capacity: 4,
@@ -50,6 +56,8 @@ const mediaRows = [
     display_order: 0,
     uploaded_by: 'admin-1',
     created_at: '2026-03-26T12:10:00.000Z',
+    updated_at: '2026-03-26T12:10:00.000Z',
+    updated_by: 'admin-1',
   },
 ];
 
@@ -60,12 +68,20 @@ describe('app/api/spots/[id] route', () => {
     mockSpotEq.mockReturnValue({ single: mockSpotSingle });
     mockSpotSelect.mockReturnValue({ eq: mockSpotEq });
 
+    mockSpotUpdateSingle.mockResolvedValue({
+      data: { ...spotRow, title: 'Updated Title', updated_by: 'admin-1' },
+      error: null,
+    });
+    mockSpotUpdateSelect.mockReturnValue({ single: mockSpotUpdateSingle });
+    mockSpotUpdateEq.mockReturnValue({ select: mockSpotUpdateSelect });
+    mockSpotUpdate.mockReturnValue({ eq: mockSpotUpdateEq });
+
     mockMediaEq.mockReturnValue({ order: mockMediaOrder });
     mockMediaSelect.mockReturnValue({ eq: mockMediaEq });
 
     mockFrom.mockImplementation((table: string) => {
       if (table === 'spots') {
-        return { select: mockSpotSelect };
+        return { select: mockSpotSelect, update: mockSpotUpdate };
       }
       if (table === 'spot_media') {
         return { select: mockMediaSelect };
@@ -172,5 +188,52 @@ describe('app/api/spots/[id] route', () => {
 
     expect(response.status).toBe(500);
     expect(body.error).toBe('Internal Server Error');
+  });
+
+  it('returns 403 for non-admin PATCH', async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'user-1', user_metadata: {} } },
+      error: null,
+    });
+
+    const request = new Request(`http://localhost:3000/api/spots/${spotId}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 'Updated Title' }),
+    }) as never;
+
+    const response = await PATCH(request, {
+      params: Promise.resolve({ id: spotId }),
+    } as never);
+    const body = await response.json();
+
+    expect(response.status).toBe(403);
+    expect(body.error).toBe('Forbidden');
+  });
+
+  it('returns 200 for admin PATCH and writes updated_by', async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: 'admin-1', app_metadata: { role: 'admin' }, user_metadata: {} } },
+      error: null,
+    });
+    mockMediaOrder.mockResolvedValue({ data: mediaRows, error: null });
+
+    const request = new Request(`http://localhost:3000/api/spots/${spotId}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 'Updated Title' }),
+    }) as never;
+
+    const response = await PATCH(request, {
+      params: Promise.resolve({ id: spotId }),
+    } as never);
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.data.title).toBe('Updated Title');
+    expect(body.data.updatedBy).toBe('admin-1');
+    expect(mockSpotUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Updated Title', updated_by: 'admin-1' })
+    );
   });
 });

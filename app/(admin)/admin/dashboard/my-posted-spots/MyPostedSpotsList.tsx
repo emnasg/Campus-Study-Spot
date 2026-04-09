@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/components/ui/toast';
-import type { ApiResponse, Spot, SpotStatus } from '@/types';
+import type { ApiResponse, SpotMineSummaryItem, SpotStatus } from '@/types';
 
 const spotStatusLabels: Record<SpotStatus, string> = {
   draft: 'Draft',
@@ -29,7 +29,7 @@ const spotStatusColors: Record<SpotStatus, string> = {
 
 export default function MyPostedSpotsList() {
   const { showToast } = useToast();
-  const [spots, setSpots] = useState<Spot[]>([]);
+  const [spotSummaries, setSpotSummaries] = useState<SpotMineSummaryItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
@@ -37,14 +37,12 @@ export default function MyPostedSpotsList() {
   useEffect(() => {
     const fetchSpots = async () => {
       try {
-        const response = await fetch(
-          '/api/spots?mine=true&status=draft&status=available&status=pending_approval&status=reserved&status=in_use&status=maintenance'
-        );
+        const response = await fetch('/api/spots/mine/summary');
         if (!response.ok) {
           throw new Error('Failed to fetch spots');
         }
-        const payload = (await response.json()) as ApiResponse<Spot[]>;
-        setSpots(payload.data ?? []);
+        const payload = (await response.json()) as ApiResponse<SpotMineSummaryItem[]>;
+        setSpotSummaries(payload.data ?? []);
       } catch (err) {
         console.error('Error fetching spots:', err);
         setError('Failed to load your spots');
@@ -77,7 +75,7 @@ export default function MyPostedSpotsList() {
         throw new Error('Failed to delete spot');
       }
 
-      setSpots((prev) => prev.filter((spot) => spot.id !== spotId));
+      setSpotSummaries((prev) => prev.filter((summary) => summary.spot.id !== spotId));
       showToast({
         variant: 'success',
         title: 'Success',
@@ -121,7 +119,7 @@ export default function MyPostedSpotsList() {
     );
   }
 
-  if (spots.length === 0) {
+  if (spotSummaries.length === 0) {
     return (
       <Card>
         <CardContent className="pt-12 text-center">
@@ -139,89 +137,132 @@ export default function MyPostedSpotsList() {
 
   return (
     <div className="space-y-4">
-      {spots.map((spot) => (
-        <Card key={spot.id}>
-          <CardHeader>
-            <div className="flex items-start justify-between">
-              <div>
-                <CardTitle className="text-xl">{spot.title}</CardTitle>
-                <CardDescription>{spot.location}</CardDescription>
-              </div>
-              <Badge variant={spotStatusColors[spot.status] as any}>
-                {spotStatusLabels[spot.status]}
-              </Badge>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-4 text-sm md:grid-cols-4">
-              <div>
-                <p className="text-muted-foreground">Capacity</p>
-                <p className="font-medium">{spot.capacity} people</p>
-              </div>
-              <div>
-                <p className="text-muted-foreground">Type</p>
-                <p className="font-medium capitalize">{spot.spotType}</p>
-              </div>
-              <div>
-                <p className="text-muted-foreground">Open Window</p>
-                <p className="font-medium">
-                  {spot.openFrom} – {spot.openUntil}
-                </p>
-              </div>
-              <div>
-                <p className="text-muted-foreground">Media</p>
-                <p className="font-medium">{spot.media.length} file(s)</p>
-              </div>
-            </div>
+      {spotSummaries.map((summary) => {
+        const spot = summary.spot;
 
-            {(spot.restrictions.length > 0 || spot.experienceFeatures.length > 0) && (
-              <div className="space-y-2 border-t border-border pt-4">
-                {spot.restrictions.length > 0 && (
-                  <div>
-                    <p className="text-xs font-medium text-muted-foreground">Restrictions</p>
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      {spot.restrictions.map((r) => (
-                        <Badge key={r} variant="outline" className="text-xs">
-                          {r}
-                        </Badge>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {spot.experienceFeatures.length > 0 && (
-                  <div>
-                    <p className="text-xs font-medium text-muted-foreground">Premium Features</p>
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      {spot.experienceFeatures.map((f) => (
-                        <Badge key={f} variant="secondary" className="text-xs">
-                          {f}
-                        </Badge>
-                      ))}
-                    </div>
-                  </div>
-                )}
+        return (
+          <Card key={spot.id}>
+            <CardHeader>
+              <div className="flex items-start justify-between">
+                <div>
+                  <CardTitle className="text-xl">{spot.title}</CardTitle>
+                  <CardDescription>{spot.location}</CardDescription>
+                </div>
+                <Badge variant={spotStatusColors[spot.status] as any}>
+                  {spotStatusLabels[spot.status]}
+                </Badge>
               </div>
-            )}
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {spot.media.length > 0 && (
+                <div className="overflow-hidden rounded-md border border-border bg-muted/40 p-2">
+                  <div className="flex gap-2 overflow-x-auto">
+                    {spot.media.map((mediaItem) =>
+                      mediaItem.mediaType === 'image' && mediaItem.signedUrl ? (
+                        // Signed or CDN URLs are rendered directly for preview strips.
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          key={mediaItem.id}
+                          src={mediaItem.signedUrl}
+                          alt={`Uploaded media for ${spot.title}`}
+                          className="h-20 w-28 rounded-md border border-border object-cover"
+                        />
+                      ) : (
+                        <div
+                          key={mediaItem.id}
+                          className="flex h-20 w-28 items-center justify-center rounded-md border border-border bg-background text-xs text-muted-foreground"
+                        >
+                          Video
+                        </div>
+                      )
+                    )}
+                  </div>
+                </div>
+              )}
 
-            <div className="flex gap-2 border-t border-border pt-4">
-              <Link href={`/admin/dashboard/my-posted-spots/${spot.id}/edit`}>
-                <Button size="sm" variant="outline">
-                  Edit
+              <div className="grid grid-cols-2 gap-4 text-sm md:grid-cols-6">
+                <div>
+                  <p className="text-muted-foreground">Capacity</p>
+                  <p className="font-medium">{spot.capacity} people</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground">Type</p>
+                  <p className="font-medium capitalize">{spot.spotType}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground">Open Window</p>
+                  <p className="font-medium">
+                    {spot.openFrom} – {spot.openUntil}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground">Media</p>
+                  <p className="font-medium">{summary.mediaCount} file(s)</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground">Bookings</p>
+                  <p className="font-medium">{summary.totalBookings}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground">Active Users</p>
+                  <p className="font-medium">{summary.activeUsers}</p>
+                </div>
+              </div>
+
+              {(spot.restrictions.length > 0 || spot.experienceFeatures.length > 0) && (
+                <div className="space-y-2 border-t border-border pt-4">
+                  {spot.restrictions.length > 0 && (
+                    <div>
+                      <p className="text-xs font-medium text-muted-foreground">Restrictions</p>
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {spot.restrictions.map((r) => (
+                          <Badge key={r} variant="outline" className="text-xs">
+                            {r}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {spot.experienceFeatures.length > 0 && (
+                    <div>
+                      <p className="text-xs font-medium text-muted-foreground">Premium Features</p>
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {spot.experienceFeatures.map((f) => (
+                          <Badge key={f} variant="secondary" className="text-xs">
+                            {f}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="flex gap-2 border-t border-border pt-4">
+                <Link href={`/admin/dashboard/my-posted-spots/${spot.id}/edit`}>
+                  <Button size="sm" variant="outline">
+                    Edit
+                  </Button>
+                </Link>
+                <Link href={`/admin/dashboard/my-posted-spots/${spot.id}/history`}>
+                  <Button size="sm" variant="outline">
+                    History
+                  </Button>
+                </Link>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="border-destructive text-destructive hover:bg-destructive/10"
+                  disabled={isDeleting === spot.id}
+                  onClick={() => handleDelete(spot.id)}
+                >
+                  {isDeleting === spot.id ? 'Deleting...' : 'Delete'}
                 </Button>
-              </Link>
-              <Button
-                size="sm"
-                variant="outline"
-                className="border-destructive text-destructive hover:bg-destructive/10"
-                disabled={isDeleting === spot.id}
-                onClick={() => handleDelete(spot.id)}
-              >
-                {isDeleting === spot.id ? 'Deleting...' : 'Delete'}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      ))}
+              </div>
+            </CardContent>
+          </Card>
+        );
+      })}
     </div>
   );
 }

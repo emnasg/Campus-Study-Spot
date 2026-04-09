@@ -23,6 +23,8 @@ const sampleSpots: Spot[] = [
   {
     id: 'spot-1',
     adminOwnerId: 'admin-1',
+    createdBy: 'admin-1',
+    updatedBy: 'admin-1',
     title: 'Library Quiet Wing',
     location: 'Main Library - Level 2',
     capacity: 4,

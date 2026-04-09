@@ -1,13 +1,14 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/components/ui/toast';
-import type { ApiResponse, Spot } from '@/types';
+import type { ApiError, ApiResponse, Spot, SpotMedia } from '@/types';
 
 interface FormErrors {
   title?: string;
@@ -35,7 +36,12 @@ interface FormState {
   mediaFiles: File[];
 }
 
-export default function PostSpotForm() {
+interface PostSpotFormProps {
+  mode?: 'create' | 'edit';
+  spotId?: string;
+}
+
+export default function PostSpotForm({ mode = 'create', spotId }: PostSpotFormProps) {
   const router = useRouter();
   const { showToast } = useToast();
 
@@ -56,40 +62,130 @@ export default function PostSpotForm() {
   const [errors, setErrors] = useState<FormErrors>({});
   const [_touched, setTouched] = useState<Record<string, boolean>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isLoadingSpot, setIsLoadingSpot] = useState(mode === 'edit');
   const [mediaPreviewUrls, setMediaPreviewUrls] = useState<string[]>([]);
+  const [existingMedia, setExistingMedia] = useState<SpotMedia[]>([]);
+  const [mediaToDeleteIds, setMediaToDeleteIds] = useState<string[]>([]);
   const [featureInput, setFeatureInput] = useState('');
   const [restrictionInput, setRestrictionInput] = useState('');
 
-  const validateForm = useCallback((state: FormState, isPublishing: boolean): FormErrors => {
-    const newErrors: FormErrors = {};
+  const readErrorMessage = useCallback(
+    async (response: Response, fallbackMessage: string): Promise<string> => {
+      const rawBody = await response.text();
 
-    // Basic validations
-    if (!state.title.trim()) newErrors.title = 'Title is required';
-    if (!state.location.trim()) newErrors.location = 'Location is required';
-    if (!state.capacity || parseInt(state.capacity, 10) <= 0)
-      newErrors.capacity = 'Capacity must be a positive number';
-    if (!state.openFrom) newErrors.openFrom = 'Opening time is required';
-    if (!state.openUntil) newErrors.openUntil = 'Closing time is required';
-
-    // Time validation
-    if (state.openFrom && state.openUntil && state.openFrom >= state.openUntil) {
-      newErrors.openFrom = 'Opening time must be earlier than closing time';
-    }
-
-    // Extension cost validation
-    if (state.extensionAllowed) {
-      if (!state.extensionTicketCost || parseInt(state.extensionTicketCost, 10) <= 0) {
-        newErrors.extensionTicketCost = 'Cost must be positive when extensions are allowed';
+      if (!rawBody) {
+        return fallbackMessage;
       }
+
+      try {
+        const parsed = JSON.parse(rawBody) as Partial<ApiError>;
+        return parsed.message || parsed.error || fallbackMessage;
+      } catch {
+        return `${fallbackMessage} (status ${response.status})`;
+      }
+    },
+    []
+  );
+
+  const validateForm = useCallback(
+    (state: FormState, isPublishing: boolean, mediaCount: number): FormErrors => {
+      const newErrors: FormErrors = {};
+
+      // Basic validations
+      if (!state.title.trim()) newErrors.title = 'Title is required';
+      if (!state.location.trim()) newErrors.location = 'Location is required';
+      if (!state.capacity || parseInt(state.capacity, 10) <= 0)
+        newErrors.capacity = 'Capacity must be a positive number';
+      if (!state.openFrom) newErrors.openFrom = 'Opening time is required';
+      if (!state.openUntil) newErrors.openUntil = 'Closing time is required';
+
+      // Time validation
+      if (state.openFrom && state.openUntil && state.openFrom >= state.openUntil) {
+        newErrors.openFrom = 'Opening time must be earlier than closing time';
+      }
+
+      // Extension cost validation
+      if (state.extensionAllowed) {
+        if (!state.extensionTicketCost || parseInt(state.extensionTicketCost, 10) <= 0) {
+          newErrors.extensionTicketCost = 'Cost must be positive when extensions are allowed';
+        }
+      }
+
+      // Media required for publishing
+      if (isPublishing && mediaCount === 0) {
+        newErrors.media = 'At least one media file is required to publish';
+      }
+
+      return newErrors;
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (mode !== 'edit' || !spotId) {
+      setIsLoadingSpot(false);
+      return;
     }
 
-    // Media required for publishing
-    if (isPublishing && state.mediaFiles.length === 0) {
-      newErrors.media = 'At least one media file is required to publish';
-    }
+    let isCancelled = false;
 
-    return newErrors;
-  }, []);
+    const loadSpot = async () => {
+      setIsLoadingSpot(true);
+
+      try {
+        const response = await fetch(`/api/spots/${spotId}`);
+        if (!response.ok) {
+          throw new Error('Failed to load spot details');
+        }
+
+        const payload = (await response.json()) as ApiResponse<Spot>;
+        const spot = payload.data;
+
+        if (isCancelled) {
+          return;
+        }
+
+        setFormState((prev) => ({
+          ...prev,
+          title: spot.title,
+          location: spot.location,
+          capacity: String(spot.capacity),
+          spotType: spot.spotType,
+          experienceFeatures: spot.experienceFeatures,
+          restrictions: spot.restrictions,
+          extensionAllowed: spot.extensionAllowed,
+          extensionTicketCost: String(spot.extensionTicketCost),
+          openFrom: spot.openFrom,
+          openUntil: spot.openUntil,
+        }));
+        setExistingMedia(spot.media || []);
+      } catch (err) {
+        console.error('Failed to load spot for editing:', err);
+        setErrors({ general: 'Failed to load spot details for editing' });
+        showToast({
+          variant: 'error',
+          title: 'Error',
+          description: 'Failed to load spot details for editing',
+        });
+      } finally {
+        if (!isCancelled) {
+          setIsLoadingSpot(false);
+        }
+      }
+    };
+
+    void loadSpot();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [mode, spotId, showToast]);
+
+  useEffect(() => {
+    return () => {
+      mediaPreviewUrls.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [mediaPreviewUrls]);
 
   const handleFieldChange = useCallback(
     (field: keyof FormState, value: unknown) => {
@@ -178,9 +274,15 @@ export default function PostSpotForm() {
     setMediaPreviewUrls(newPreviewUrls);
   };
 
-  const submitForm = async (status: 'draft' | 'pending_approval') => {
-    const isPublishing = status === 'pending_approval';
-    const formErrors = validateForm(formState, isPublishing);
+  const removeExistingMedia = (mediaId: string) => {
+    setExistingMedia((prev) => prev.filter((media) => media.id !== mediaId));
+    setMediaToDeleteIds((prev) => (prev.includes(mediaId) ? prev : [...prev, mediaId]));
+  };
+
+  const submitForm = async (status: 'draft' | 'available') => {
+    const isPublishing = status === 'available';
+    const mediaCount = existingMedia.length + formState.mediaFiles.length;
+    const formErrors = validateForm(formState, isPublishing, mediaCount);
 
     if (Object.keys(formErrors).length > 0) {
       setErrors(formErrors);
@@ -195,6 +297,106 @@ export default function PostSpotForm() {
     setIsSubmitting(true);
 
     try {
+      if (mode === 'edit') {
+        if (!spotId) {
+          throw new Error('Missing spotId for edit mode');
+        }
+
+        const updatePayload: Record<string, unknown> = {
+          title: formState.title,
+          location: formState.location,
+          capacity: parseInt(formState.capacity, 10),
+          spotType: formState.spotType,
+          experienceFeatures: formState.experienceFeatures,
+          restrictions: formState.restrictions,
+          extensionAllowed: formState.extensionAllowed,
+          extensionTicketCost: formState.extensionAllowed
+            ? parseInt(formState.extensionTicketCost, 10)
+            : 0,
+          openFrom: formState.openFrom,
+          openUntil: formState.openUntil,
+        };
+
+        if (isPublishing) {
+          updatePayload.status = 'available';
+        }
+
+        const updateResponse = await fetch(`/api/spots/${spotId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(updatePayload),
+        });
+
+        if (!updateResponse.ok) {
+          const message = await readErrorMessage(updateResponse, 'Failed to update spot');
+          setErrors({ general: message });
+          showToast({
+            variant: 'error',
+            title: 'Error',
+            description: message,
+          });
+          return;
+        }
+
+        for (const mediaId of mediaToDeleteIds) {
+          const deleteResponse = await fetch(`/api/spots/${spotId}/media/${mediaId}`, {
+            method: 'DELETE',
+          });
+
+          if (!deleteResponse.ok) {
+            const message = await readErrorMessage(
+              deleteResponse,
+              'Failed to delete selected media'
+            );
+            setErrors({ general: message });
+            showToast({
+              variant: 'error',
+              title: 'Error',
+              description: message,
+            });
+            return;
+          }
+        }
+
+        const startingDisplayOrder = existingMedia.length;
+        for (let i = 0; i < formState.mediaFiles.length; i++) {
+          const file = formState.mediaFiles[i];
+          const formData = new FormData();
+          formData.append('file', file);
+          formData.append('displayOrder', (startingDisplayOrder + i).toString());
+
+          const mediaResponse = await fetch(`/api/spots/${spotId}/media`, {
+            method: 'POST',
+            body: formData,
+          });
+
+          if (!mediaResponse.ok) {
+            const message = await readErrorMessage(
+              mediaResponse,
+              `Failed to upload media file ${i + 1}`
+            );
+            setErrors({ general: message });
+            showToast({
+              variant: 'error',
+              title: 'Error',
+              description: message,
+            });
+            return;
+          }
+        }
+
+        showToast({
+          variant: 'success',
+          title: 'Success',
+          description: isPublishing
+            ? 'Spot updated and now available for booking'
+            : 'Spot updated successfully',
+        });
+
+        router.push('/admin/dashboard/my-posted-spots');
+        return;
+      }
+
       // Step 1: Create the spot
       const spotResponse = await fetch('/api/spots', {
         method: 'POST',
@@ -216,12 +418,12 @@ export default function PostSpotForm() {
       });
 
       if (!spotResponse.ok) {
-        const data = await spotResponse.json();
-        setErrors({ general: data.error || 'Failed to create spot' });
+        const message = await readErrorMessage(spotResponse, 'Failed to create spot');
+        setErrors({ general: message });
         showToast({
           variant: 'error',
           title: 'Error',
-          description: data.error || 'Failed to create spot',
+          description: message,
         });
         setIsSubmitting(false);
         return;
@@ -255,7 +457,7 @@ export default function PostSpotForm() {
         const publishResponse = await fetch(`/api/spots/${spot.id}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ status: 'pending_approval' }),
+          body: JSON.stringify({ status: 'available' }),
         });
 
         if (!publishResponse.ok) {
@@ -266,7 +468,7 @@ export default function PostSpotForm() {
       showToast({
         variant: 'success',
         title: 'Success',
-        description: isPublishing ? 'Spot published successfully' : 'Spot saved as draft',
+        description: isPublishing ? 'Spot is now available for booking' : 'Spot saved as draft',
       });
 
       // Redirect to My Posted Spots
@@ -283,6 +485,31 @@ export default function PostSpotForm() {
       setIsSubmitting(false);
     }
   };
+
+  if (isLoadingSpot) {
+    return (
+      <div className="space-y-6">
+        {[0, 1, 2].map((section) => (
+          <Card key={section}>
+            <CardHeader>
+              <Skeleton className="h-6 w-48" />
+              <Skeleton className="h-4 w-72" />
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-2/3" />
+            </CardContent>
+          </Card>
+        ))}
+
+        <div className="flex gap-4">
+          <Skeleton className="h-10 w-32" />
+          <Skeleton className="h-10 w-40" />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -617,7 +844,37 @@ export default function PostSpotForm() {
 
           {errors.media && <p className="text-sm text-destructive">{errors.media}</p>}
 
-          {/* Media Previews */}
+          {/* Existing Media */}
+          {existingMedia.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-foreground">Existing media</p>
+              <div className="space-y-2">
+                {existingMedia.map((media, index) => (
+                  <div
+                    key={media.id}
+                    className="flex items-center justify-between rounded-md border border-border px-3 py-2"
+                  >
+                    <div>
+                      <p className="text-sm text-foreground">
+                        {media.mediaType === 'image' ? 'Image' : 'Video'} {index + 1}
+                      </p>
+                      <p className="text-xs text-muted-foreground">{media.storagePath}</p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="border-destructive text-destructive hover:bg-destructive/10"
+                      onClick={() => removeExistingMedia(media.id)}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* New Media Previews */}
           {mediaPreviewUrls.length > 0 && (
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
               {mediaPreviewUrls.map((url, index) => (
@@ -674,14 +931,10 @@ export default function PostSpotForm() {
           disabled={isSubmitting}
           variant="outline"
         >
-          {isSubmitting ? 'Saving...' : 'Save Draft'}
+          {isSubmitting ? 'Saving...' : mode === 'edit' ? 'Save Changes' : 'Save Draft'}
         </Button>
-        <Button
-          type="button"
-          onClick={() => submitForm('pending_approval')}
-          disabled={isSubmitting}
-        >
-          {isSubmitting ? 'Publishing...' : 'Publish'}
+        <Button type="button" onClick={() => submitForm('available')} disabled={isSubmitting}>
+          {isSubmitting ? 'Publishing...' : mode === 'edit' ? 'Save + Publish' : 'Publish'}
         </Button>
       </div>
     </div>

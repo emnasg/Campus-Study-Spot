@@ -233,7 +233,10 @@ interface ApiError {
 |--------|------|------|-------------|
 | `GET` | `/api/spots` | Student or Admin | List all spots. Optional `?spotType=standard\|premium`, `?status=`, `?time=HH:MM[:SS]`, and repeatable `?restriction=` filters. |
 | `GET` | `/api/spots/[id]` | Student or Admin | Get a single spot by UUID. Returns `404` if not found. |
+| `GET` | `/api/spots/mine/summary` | **Admin only** | List the authenticated admin's posted spots with media previews and aggregate booking counters in one response. |
 | `POST` | `/api/spots` | **Admin only** | Create a new spot. Returns `403` for non-admin users. |
+| `PATCH` | `/api/spots/[id]` | **Admin only (owner)** | Update a posted spot. Returns `403` for non-admin/non-owner users. |
+| `DELETE` | `/api/spots/[id]` | **Admin only (owner)** | Delete a posted spot. Returns `403` for non-admin/non-owner users. |
 
 **POST `/api/spots` request body:**
 
@@ -251,6 +254,31 @@ interface ApiError {
   openUntil: string;          // HH:MM or HH:MM:SS
 }
 ```
+
+Spot responses now include audit actor metadata for admin inventory management:
+
+```typescript
+{
+  createdBy: string; // UUID of user that created the spot
+  updatedBy: string; // UUID of user that last updated the spot
+}
+```
+
+### Spot Media
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| `GET` | `/api/spots/[id]/media` | Student or Admin | List media for a spot. |
+| `POST` | `/api/spots/[id]/media` | **Admin only (owner)** | Upload media for a spot. |
+| `DELETE` | `/api/spots/[id]/media/[mid]` | **Admin only (owner)** | Delete one media item from a spot. |
+
+Media list responses include `signedUrl` for preview rendering in authenticated admin views.
+
+### Spot History
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| `GET` | `/api/spots/[id]/history` | **Admin only (owner)** | Returns booking history for one spot plus aggregate `totalBookings` and `activeUsers` counts. |
 
 ### Bookings
 

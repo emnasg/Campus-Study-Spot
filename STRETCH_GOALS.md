@@ -28,7 +28,9 @@ This is a categorized checklist of stretch goals — things worth building beyon
 - [ ] **Onboarding flow** — step-by-step guided tour for new users that highlights key features and can be dismissed or replayed
 - [x] **Empty state designs** — purpose-built empty state UI (illustration + message + CTA) for every list or data view with no results
 - [ ] **Command palette** — keyboard-activated command palette (`⌘K`) for quick navigation and actions (cmdk or custom implementation)
-- [ ] **Breadcrumb navigation** — dynamic, accessible breadcrumb component reflecting the current route hierarchy on all inner pages
+- [x] **Breadcrumb navigation** — dynamic, accessible breadcrumb component reflecting the current route hierarchy on all inner pages
+	Completed: Added accessible breadcrumb trails and arrow-style back navigation on admin inner pages, including `app/(admin)/admin/dashboard/post-spot/page.tsx`, `app/(admin)/admin/dashboard/my-posted-spots/page.tsx`, `app/(admin)/admin/dashboard/my-posted-spots/[id]/edit/page.tsx`, and `app/(admin)/admin/dashboard/my-posted-spots/[id]/history/page.tsx`.
+	How it works: Each page renders semantic breadcrumb markup (`<nav aria-label="Breadcrumb">` with an ordered trail), marks the current page with `aria-current="page"`, and provides a quick `←` back link for hierarchical navigation.
 - [x] **Interactive data table** — sortable columns, column visibility toggles, inline row actions, and accessible keyboard navigation
 	Completed: Created `components/ui/data-table.tsx` with sortable headers (aria-sort), column visibility toggles, and localStorage persistence, plus `components/ui/data-table.stories.ts`.
 	How it works: Shared DataTable component with sortable columns, <details> dropdown for column visibility, localStorage key pattern `data-table:{tableId}:visible-columns`, keyboard navigation (Tab, Enter/Space); integrated into admin dashboard replacing 84-line inline table.
@@ -94,7 +96,9 @@ This is a categorized checklist of stretch goals — things worth building beyon
 
 - [ ] **File upload with cloud storage** — allow users to upload files (images, documents) to a cloud storage provider (Supabase Storage, Cloudflare R2, AWS S3); display a preview after upload
 - [ ] **Avatar upload and crop** — profile photo upload with in-browser crop/resize before upload; stored in cloud storage
-- [ ] **Image optimisation pipeline** — all user-uploaded images are resized and converted to WebP/AVIF on upload; served via a CDN
+- [x] **Image optimisation pipeline** — all user-uploaded images are resized and converted to WebP/AVIF on upload; served via a CDN
+	Completed: Implemented a Cloudinary-backed image pipeline for spot image uploads with generated `thumb(320)`, `card(640)`, and `full(1280)` variants in both WebP and AVIF, while preserving the existing Supabase flow for video files.
+	How it works: `POST /api/spots/[id]/media` now uploads images to Cloudinary, stores provider + variant metadata, and returns CDN-ready variant URLs; videos remain in Supabase storage. The admin posted-spots media strip was also fixed to show all uploaded media instead of truncating image previews to four.
 - [ ] **File download** — allow authenticated users to download their own uploaded files; enforce access control so users cannot download other users' private files
 
 ---

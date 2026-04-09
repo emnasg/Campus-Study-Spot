@@ -5,6 +5,8 @@ import type { Spot } from '@/types';
 const standardSpot: Spot = {
   id: '11111111-1111-1111-1111-111111111111',
   adminOwnerId: '22222222-2222-2222-2222-222222222222',
+  createdBy: '22222222-2222-2222-2222-222222222222',
+  updatedBy: '22222222-2222-2222-2222-222222222222',
   title: 'Library Quiet Pod',
   location: 'Level 2, East Wing',
   capacity: 4,

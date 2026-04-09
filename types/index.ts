@@ -33,20 +33,40 @@ export type SpotStatus =
   | 'maintenance';
 
 export type SpotMediaType = 'image' | 'video';
+export type SpotMediaProvider = 'supabase' | 'cloudinary';
+
+export interface SpotImageVariantSet {
+  webp: string;
+  avif: string;
+}
+
+export interface SpotImageVariants {
+  thumb: SpotImageVariantSet;
+  card: SpotImageVariantSet;
+  full: SpotImageVariantSet;
+}
 
 export interface SpotMedia {
   id: string;
   spotId: string;
   storagePath: string;
+  signedUrl?: string;
+  provider: SpotMediaProvider;
+  cloudinaryPublicId: string | null;
+  optimizedVariants: SpotImageVariants | null;
   mediaType: SpotMediaType;
   displayOrder: number;
   uploadedBy: string;
   createdAt: string;
+  updatedAt: string;
+  updatedBy: string | null;
 }
 
 export interface Spot {
   id: string;
   adminOwnerId: string;
+  createdBy: string;
+  updatedBy: string;
   title: string;
   location: string;
   capacity: number;
@@ -61,6 +81,33 @@ export interface Spot {
   media: SpotMedia[];
   createdAt: string;
   updatedAt: string;
+}
+
+export interface SpotHistoryEntry {
+  id: string;
+  bookingType: BookingType;
+  status: BookingStatus;
+  startTime: string;
+  endTime: string;
+  approvedMembersCount: number;
+  totalParticipants: number;
+  ticketsUsed: number;
+  wasExtended: boolean;
+  createdAt: string;
+}
+
+export interface SpotHistorySummary {
+  spotId: string;
+  totalBookings: number;
+  activeUsers: number;
+  history: SpotHistoryEntry[];
+}
+
+export interface SpotMineSummaryItem {
+  spot: Spot;
+  mediaCount: number;
+  totalBookings: number;
+  activeUsers: number;
 }
 
 export type BookingType = 'solo' | 'group';

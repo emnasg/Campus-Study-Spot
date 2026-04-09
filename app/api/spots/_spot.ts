@@ -3,6 +3,8 @@ import type { Spot, SpotMedia } from '@/types';
 export interface SpotRow {
   id: string;
   admin_owner_id: string;
+  created_by: string;
+  updated_by: string;
   title: string;
   location: string;
   capacity: number;
@@ -22,10 +24,16 @@ export interface SpotMediaRow {
   id: string;
   spot_id: string;
   storage_path: string;
+  signed_url?: string;
+  media_provider?: 'supabase' | 'cloudinary';
+  cloudinary_public_id?: string | null;
+  optimized_variants?: SpotMedia['optimizedVariants'];
   media_type: string;
   display_order: number;
   uploaded_by: string;
   created_at: string;
+  updated_at: string;
+  updated_by: string | null;
 }
 
 export function toSpotMedia(row: SpotMediaRow): SpotMedia {
@@ -33,10 +41,16 @@ export function toSpotMedia(row: SpotMediaRow): SpotMedia {
     id: row.id,
     spotId: row.spot_id,
     storagePath: row.storage_path,
+    signedUrl: row.signed_url,
+    provider: row.media_provider ?? 'supabase',
+    cloudinaryPublicId: row.cloudinary_public_id ?? null,
+    optimizedVariants: row.optimized_variants ?? null,
     mediaType: row.media_type as SpotMedia['mediaType'],
     displayOrder: row.display_order,
     uploadedBy: row.uploaded_by,
     createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    updatedBy: row.updated_by,
   };
 }
 
@@ -44,6 +58,8 @@ export function toSpot(row: SpotRow, mediaRows?: SpotMediaRow[]): Spot {
   return {
     id: row.id,
     adminOwnerId: row.admin_owner_id,
+    createdBy: row.created_by,
+    updatedBy: row.updated_by,
     title: row.title,
     location: row.location,
     capacity: row.capacity,

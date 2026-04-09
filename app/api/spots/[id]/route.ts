@@ -11,6 +11,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import type { Spot, ApiResponse, ApiError } from '@/types';
 import { createClient } from '@/lib/supabase/server';
+import { isAdminUser } from '@/lib/auth/roles';
 import { isRlsPolicyDenied, logRlsPolicyDenied } from '@/lib/supabase/rls';
 import { toSpot } from '../_spot';
 
@@ -150,8 +151,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     }
 
     // Check if user is admin
-    const isAdmin = user.user_metadata?.role === 'admin';
-    if (!isAdmin) {
+    if (!isAdminUser(user)) {
       return NextResponse.json(
         { error: 'Forbidden', message: 'Only admins can update spots', statusCode: 403 },
         { status: 403 }
@@ -163,13 +163,13 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     // Validate input
     const validation = updateSpotSchema.safeParse(body);
     if (!validation.success) {
+      const fieldErrors = validation.error.flatten().fieldErrors;
       return NextResponse.json(
         {
           error: 'Validation error',
-          issues: validation.error.issues.map((issue) => ({
-            path: issue.path.join('.'),
-            message: issue.message,
-          })),
+          message: 'Validation failed',
+          statusCode: 400,
+          fieldErrors,
         },
         { status: 400 }
       );
@@ -202,6 +202,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (openFrom !== undefined) updateData.open_from = openFrom;
     if (openUntil !== undefined) updateData.open_until = openUntil;
     if (status !== undefined) updateData.status = status;
+    updateData.updated_by = user.id;
 
     const { data, error } = await supabase
       .from('spots')
@@ -273,8 +274,7 @@ export async function DELETE(
     }
 
     // Check if user is admin
-    const isAdmin = user.user_metadata?.role === 'admin';
-    if (!isAdmin) {
+    if (!isAdminUser(user)) {
       return NextResponse.json(
         { error: 'Forbidden', message: 'Only admins can delete spots', statusCode: 403 },
         { status: 403 }

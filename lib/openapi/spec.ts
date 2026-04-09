@@ -2,6 +2,8 @@ export const implementedApiPaths = [
   '/api/health',
   '/api/example',
   '/api/spots/{id}',
+  '/api/spots/mine/summary',
+  '/api/spots/{id}/history',
   '/api/bookings',
   '/api/bookings/{id}/members',
   '/api/bookings/{id}/members/{memberId}',
@@ -197,6 +199,8 @@ export const openApiSpec = {
         required: [
           'id',
           'adminOwnerId',
+          'createdBy',
+          'updatedBy',
           'title',
           'location',
           'capacity',
@@ -217,6 +221,14 @@ export const openApiSpec = {
             format: 'uuid',
           },
           adminOwnerId: {
+            type: 'string',
+            format: 'uuid',
+          },
+          createdBy: {
+            type: 'string',
+            format: 'uuid',
+          },
+          updatedBy: {
             type: 'string',
             format: 'uuid',
           },
@@ -263,7 +275,7 @@ export const openApiSpec = {
           },
           status: {
             type: 'string',
-            enum: ['available', 'pending_approval', 'reserved', 'in_use', 'maintenance'],
+            enum: ['draft', 'available', 'pending_approval', 'reserved', 'in_use', 'maintenance'],
           },
           createdAt: {
             type: 'string',
@@ -286,6 +298,86 @@ export const openApiSpec = {
           message: {
             type: 'string',
           },
+        },
+      },
+      SpotHistoryEntry: {
+        type: 'object',
+        additionalProperties: false,
+        required: [
+          'id',
+          'bookingType',
+          'status',
+          'startTime',
+          'endTime',
+          'approvedMembersCount',
+          'totalParticipants',
+          'ticketsUsed',
+          'wasExtended',
+          'createdAt',
+        ],
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          bookingType: {
+            type: 'string',
+            enum: ['solo', 'group'],
+          },
+          status: {
+            type: 'string',
+            enum: ['pending_approval', 'reserved', 'in_use', 'completed', 'canceled', 'expired'],
+          },
+          startTime: { type: 'string', format: 'date-time' },
+          endTime: { type: 'string', format: 'date-time' },
+          approvedMembersCount: { type: 'integer', minimum: 0 },
+          totalParticipants: { type: 'integer', minimum: 1 },
+          ticketsUsed: { type: 'integer', minimum: 0 },
+          wasExtended: { type: 'boolean' },
+          createdAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      SpotHistorySummary: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['spotId', 'totalBookings', 'activeUsers', 'history'],
+        properties: {
+          spotId: { type: 'string', format: 'uuid' },
+          totalBookings: { type: 'integer', minimum: 0 },
+          activeUsers: { type: 'integer', minimum: 0 },
+          history: {
+            type: 'array',
+            items: { $ref: '#/components/schemas/SpotHistoryEntry' },
+          },
+        },
+      },
+      SpotHistoryResponse: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['data', 'message'],
+        properties: {
+          data: { $ref: '#/components/schemas/SpotHistorySummary' },
+          message: { type: 'string' },
+        },
+      },
+      SpotMineSummaryItem: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['spot', 'mediaCount', 'totalBookings', 'activeUsers'],
+        properties: {
+          spot: { $ref: '#/components/schemas/Spot' },
+          mediaCount: { type: 'integer', minimum: 0 },
+          totalBookings: { type: 'integer', minimum: 0 },
+          activeUsers: { type: 'integer', minimum: 0 },
+        },
+      },
+      SpotMineSummaryResponse: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['data', 'message'],
+        properties: {
+          data: {
+            type: 'array',
+            items: { $ref: '#/components/schemas/SpotMineSummaryItem' },
+          },
+          message: { type: 'string' },
         },
       },
       TicketBundle: {
@@ -1048,6 +1140,215 @@ export const openApiSpec = {
                 example: {
                   error: 'Internal Server Error',
                   message: 'Failed to retrieve spot',
+                  statusCode: 500,
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    '/api/spots/{id}/history': {
+      get: {
+        tags: ['Spots'],
+        summary: 'Get booking history and counts for a posted spot',
+        description:
+          'Returns booking history entries for the admin-owned spot with aggregate counters for total bookings and currently active users.',
+        parameters: [
+          {
+            name: 'id',
+            in: 'path',
+            required: true,
+            schema: {
+              type: 'string',
+              format: 'uuid',
+            },
+            description: 'The UUID of the spot',
+          },
+        ],
+        responses: {
+          '200': {
+            description: 'Spot history retrieved successfully.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/SpotHistoryResponse',
+                },
+                example: {
+                  data: {
+                    spotId: '11111111-1111-1111-1111-111111111111',
+                    totalBookings: 3,
+                    activeUsers: 2,
+                    history: [
+                      {
+                        id: '33333333-3333-3333-3333-333333333333',
+                        bookingType: 'solo',
+                        status: 'in_use',
+                        startTime: '2026-04-08T13:00:00.000Z',
+                        endTime: '2026-04-08T14:00:00.000Z',
+                        approvedMembersCount: 0,
+                        totalParticipants: 1,
+                        ticketsUsed: 0,
+                        wasExtended: false,
+                        createdAt: '2026-04-08T12:45:00.000Z',
+                      },
+                    ],
+                  },
+                  message: 'Spot history retrieved successfully',
+                },
+              },
+            },
+          },
+          '401': {
+            description: 'The caller is not authenticated.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+                example: {
+                  error: 'Unauthorized',
+                  message: 'You must be signed in',
+                  statusCode: 401,
+                },
+              },
+            },
+          },
+          '403': {
+            description: 'The caller is not admin-owned for this spot or is denied by policy.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+                example: {
+                  error: 'Forbidden',
+                  message: 'You do not own this spot',
+                  statusCode: 403,
+                },
+              },
+            },
+          },
+          '404': {
+            description: 'Spot not found.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+                example: {
+                  error: 'Not Found',
+                  message: 'Spot not found',
+                  statusCode: 404,
+                },
+              },
+            },
+          },
+          '500': {
+            description: 'Unexpected server error while fetching spot history.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+                example: {
+                  error: 'Internal Server Error',
+                  message: 'Failed to retrieve spot history',
+                  statusCode: 500,
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    '/api/spots/mine/summary': {
+      get: {
+        tags: ['Spots'],
+        summary: 'Get summary for admin-owned spots',
+        description:
+          "Returns the authenticated admin's posted spots with media previews and aggregate booking counters in one response to avoid per-spot request fan-out.",
+        responses: {
+          '200': {
+            description: 'Spot summaries retrieved successfully.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/SpotMineSummaryResponse',
+                },
+                example: {
+                  data: [
+                    {
+                      spot: {
+                        id: '11111111-1111-1111-1111-111111111111',
+                        adminOwnerId: '22222222-2222-2222-2222-222222222222',
+                        createdBy: '22222222-2222-2222-2222-222222222222',
+                        updatedBy: '22222222-2222-2222-2222-222222222222',
+                        title: 'Library Quiet Pod',
+                        location: 'Level 2, East Wing',
+                        capacity: 4,
+                        spotType: 'standard',
+                        experienceFeatures: [],
+                        restrictions: ['No food'],
+                        extensionAllowed: true,
+                        extensionTicketCost: 2,
+                        openFrom: '08:00:00',
+                        openUntil: '22:00:00',
+                        status: 'available',
+                        media: [],
+                        createdAt: '2026-03-26T12:00:00.000Z',
+                        updatedAt: '2026-03-26T12:00:00.000Z',
+                      },
+                      mediaCount: 0,
+                      totalBookings: 3,
+                      activeUsers: 1,
+                    },
+                  ],
+                  message: 'Spot summaries retrieved successfully',
+                },
+              },
+            },
+          },
+          '401': {
+            description: 'The caller is not authenticated.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+                example: {
+                  error: 'Unauthorized',
+                  message: 'You must be signed in to view spot summaries',
+                  statusCode: 401,
+                },
+              },
+            },
+          },
+          '403': {
+            description: 'The caller is not an admin user.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+                example: {
+                  error: 'Forbidden',
+                  message: 'Only admins can view their spot summaries',
+                  statusCode: 403,
+                },
+              },
+            },
+          },
+          '500': {
+            description: 'Unexpected server error while fetching spot summaries.',
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/ApiError',
+                },
+                example: {
+                  error: 'Internal Server Error',
+                  message: 'Failed to retrieve spot summaries',
                   statusCode: 500,
                 },
               },

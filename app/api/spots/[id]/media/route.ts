@@ -11,8 +11,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import type { SpotMedia, ApiResponse, ApiError } from '@/types';
 import { createClient } from '@/lib/supabase/server';
+import { isAdminUser } from '@/lib/auth/roles';
 import { isRlsPolicyDenied, logRlsPolicyDenied } from '@/lib/supabase/rls';
-import { toSpotMedia } from '../../_spot';
+import {
+  buildImageVariantUrls,
+  deleteCloudinaryImage,
+  isCloudinaryConfigured,
+  uploadImageToCloudinary,
+} from '@/lib/media/cloudinary';
+import { toSpotMedia, type SpotMediaRow } from '../../_spot';
 
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const ALLOWED_VIDEO_TYPES = ['video/mp4', 'video/webm'];
@@ -81,8 +88,33 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       throw mediaError;
     }
 
+    const mediaRows = mediaData || [];
+    const signedUrlRows = await Promise.all(
+      mediaRows.map(async (mediaRow) => {
+        if (mediaRow.media_provider === 'cloudinary' && mediaRow.cloudinary_public_id) {
+          const variantUrls =
+            mediaRow.optimized_variants ?? buildImageVariantUrls(mediaRow.cloudinary_public_id);
+
+          return {
+            ...mediaRow,
+            signed_url: variantUrls.card.webp,
+            optimized_variants: variantUrls,
+          };
+        }
+
+        const { data: signedData } = await supabase.storage
+          .from('spot-media')
+          .createSignedUrl(mediaRow.storage_path, 60 * 60);
+
+        return {
+          ...mediaRow,
+          signed_url: signedData?.signedUrl,
+        };
+      })
+    );
+
     const response: ApiResponse<SpotMedia[]> = {
-      data: (mediaData || []).map(toSpotMedia),
+      data: signedUrlRows.map(toSpotMedia),
       message: 'Media retrieved successfully',
     };
 
@@ -118,8 +150,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
 
     // Check if user is admin
-    const isAdmin = user.user_metadata?.role === 'admin';
-    if (!isAdmin) {
+    if (!isAdminUser(user)) {
       return NextResponse.json(
         { error: 'Forbidden', message: 'Only admins can upload media', statusCode: 403 },
         { status: 403 }
@@ -208,50 +239,111 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     // Determine media type
     const mediaType = ALLOWED_IMAGE_TYPES.includes(file.type) ? 'image' : 'video';
 
-    // Generate storage path: spot-media/{spot_id}/{uuid}-{filename}
-    const uuid = crypto.randomUUID();
-    const extension = file.name.split('.').pop() || '';
-    const filename = `${uuid}-${file.name}`;
-    const storagePath = `${id}/${filename}`;
-
-    // Upload to Supabase Storage
+    // Read file buffer once for either storage provider branch.
     const arrayBuffer = await file.arrayBuffer();
     const fileBuffer = Buffer.from(arrayBuffer);
 
-    const { data: uploadData, error: uploadError } = await supabase.storage
-      .from('spot-media')
-      .upload(storagePath, fileBuffer, {
-        contentType: file.type,
-        upsert: false,
+    let mediaRecord: SpotMediaRow | null = null;
+
+    if (mediaType === 'image' && isCloudinaryConfigured()) {
+      const cloudinaryImage = await uploadImageToCloudinary({
+        buffer: fileBuffer,
+        spotId: id,
+        originalFilename: file.name,
       });
 
-    if (uploadError) {
-      console.error('Storage upload error:', uploadError);
-      return NextResponse.json(
-        { error: 'Internal Server Error', message: 'Failed to upload file', statusCode: 500 },
-        { status: 500 }
-      );
+      const insertResult = await supabase
+        .from('spot_media')
+        .insert([
+          {
+            spot_id: id,
+            storage_path: `cloudinary/${cloudinaryImage.publicId}`,
+            media_provider: 'cloudinary',
+            cloudinary_public_id: cloudinaryImage.publicId,
+            optimized_variants: cloudinaryImage.variants,
+            media_type: mediaType,
+            display_order: displayOrder,
+            uploaded_by: user.id,
+            updated_by: user.id,
+          },
+        ])
+        .select()
+        .single();
+
+      mediaRecord = insertResult.data as SpotMediaRow;
+
+      if (insertResult.error) {
+        try {
+          await deleteCloudinaryImage(cloudinaryImage.publicId);
+        } catch (cleanupError) {
+          console.error('Cloudinary cleanup error after failed metadata insert:', cleanupError);
+        }
+        console.error('Database insert error:', insertResult.error);
+        return NextResponse.json(
+          {
+            error: 'Internal Server Error',
+            message: 'Failed to save cloud image metadata',
+            statusCode: 500,
+          },
+          { status: 500 }
+        );
+      }
+    } else {
+      // Generate storage path: spot-media/{spot_id}/{uuid}-{filename}
+      const uuid = crypto.randomUUID();
+      const filename = `${uuid}-${file.name}`;
+      const storagePath = `${id}/${filename}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from('spot-media')
+        .upload(storagePath, fileBuffer, {
+          contentType: file.type,
+          upsert: false,
+        });
+
+      if (uploadError) {
+        console.error('Storage upload error:', uploadError);
+        return NextResponse.json(
+          { error: 'Internal Server Error', message: 'Failed to upload file', statusCode: 500 },
+          { status: 500 }
+        );
+      }
+
+      const insertResult = await supabase
+        .from('spot_media')
+        .insert([
+          {
+            spot_id: id,
+            storage_path: storagePath,
+            media_provider: 'supabase',
+            cloudinary_public_id: null,
+            optimized_variants: null,
+            media_type: mediaType,
+            display_order: displayOrder,
+            uploaded_by: user.id,
+            updated_by: user.id,
+          },
+        ])
+        .select()
+        .single();
+
+      mediaRecord = insertResult.data as SpotMediaRow;
+
+      if (insertResult.error) {
+        await supabase.storage.from('spot-media').remove([storagePath]);
+        console.error('Database insert error:', insertResult.error);
+        return NextResponse.json(
+          {
+            error: 'Internal Server Error',
+            message: 'Failed to save media record',
+            statusCode: 500,
+          },
+          { status: 500 }
+        );
+      }
     }
 
-    // Insert media record into database
-    const { data: mediaRecord, error: insertError } = await supabase
-      .from('spot_media')
-      .insert([
-        {
-          spot_id: id,
-          storage_path: storagePath,
-          media_type: mediaType,
-          display_order: displayOrder,
-          uploaded_by: user.id,
-        },
-      ])
-      .select()
-      .single();
-
-    if (insertError) {
-      // Try to clean up uploaded file if DB insert fails
-      await supabase.storage.from('spot-media').remove([storagePath]);
-      console.error('Database insert error:', insertError);
+    if (!mediaRecord) {
       return NextResponse.json(
         { error: 'Internal Server Error', message: 'Failed to save media record', statusCode: 500 },
         { status: 500 }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import type { ApiError, ApiResponse, Spot } from '@/types';
 import { createClient } from '@/lib/supabase/server';
+import { isAdminUser } from '@/lib/auth/roles';
 import { toSpot, type SpotRow } from './_spot';
 
 const createSpotSchema = z
@@ -22,7 +23,7 @@ const createSpotSchema = z
     if (data.openFrom >= data.openUntil) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        path: ['openFrom'],
+        path: ['openUntil'],
         message: 'Opening time must be earlier than closing time.',
       });
     }
@@ -96,7 +97,7 @@ export async function GET(request: NextRequest) {
       .filter((value) => value.length > 0);
 
     // Check if user is admin
-    const isAdmin = user.user_metadata?.role === 'admin';
+    const isAdmin = isAdminUser(user);
 
     // Build query
     let query = supabase.from('spots').select('*');
@@ -181,8 +182,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Check if user is admin (has role 'admin' in auth metadata)
-    const isAdmin = user.user_metadata?.role === 'admin';
-    if (!isAdmin) {
+    if (!isAdminUser(user)) {
       return NextResponse.json(
         {
           error: 'Forbidden',
@@ -223,9 +223,24 @@ export async function POST(request: NextRequest) {
     } = validation.data;
 
     // Validate time format
-    if (!/^\d{2}:\d{2}(:\d{2})?$/.test(openFrom) || !/^\d{2}:\d{2}(:\d{2})?$/.test(openUntil)) {
+    const isOpenFromInvalid = !/^\d{2}:\d{2}(:\d{2})?$/.test(openFrom);
+    const isOpenUntilInvalid = !/^\d{2}:\d{2}(:\d{2})?$/.test(openUntil);
+
+    if (isOpenFromInvalid || isOpenUntilInvalid) {
       return NextResponse.json(
-        { error: 'Invalid time format for openFrom or openUntil' },
+        {
+          error: 'Validation error',
+          message: 'Validation failed',
+          statusCode: 400,
+          fieldErrors: {
+            ...(isOpenFromInvalid
+              ? { openFrom: ['Time values must use HH:MM or HH:MM:SS format'] }
+              : {}),
+            ...(isOpenUntilInvalid
+              ? { openUntil: ['Time values must use HH:MM or HH:MM:SS format'] }
+              : {}),
+          },
+        } satisfies ApiError,
         { status: 400 }
       );
     }
@@ -235,6 +250,8 @@ export async function POST(request: NextRequest) {
       .insert([
         {
           admin_owner_id: user.id,
+          created_by: user.id,
+          updated_by: user.id,
           title,
           location,
           capacity,
