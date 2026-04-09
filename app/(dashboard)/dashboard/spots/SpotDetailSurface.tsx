@@ -686,44 +686,24 @@ export default function SpotDetailSurface({
 
       <Card>
         <CardHeader>
-          <CardTitle>Premium Experience Features</CardTitle>
-          <CardDescription>
-            {viewSpot.spotType === 'premium'
-              ? 'Exclusive amenities and features available at this spot'
-              : 'This is a standard study spot'}
-          </CardDescription>
+          <CardTitle>Restrictions + Features</CardTitle>
+          <CardDescription>{viewSpot.description || 'No description provided.'}</CardDescription>
         </CardHeader>
         <CardContent>
-          {viewSpot.experienceFeatures.length > 0 ? (
+          {viewSpot.restrictions.concat(viewSpot.experienceFeatures).length > 0 ? (
             <div className="flex flex-wrap gap-2">
-              {viewSpot.experienceFeatures.map((feature) => (
-                <Badge key={`feature-${feature}`} variant="secondary" className="font-medium">
-                  {formatTagLabel(feature)}
+              {viewSpot.restrictions.concat(viewSpot.experienceFeatures).map((item, idx) => (
+                <Badge
+                  key={`restriction-feature-${item}-${idx}`}
+                  variant={viewSpot.restrictions.includes(item) ? 'outline' : 'secondary'}
+                  className="font-medium"
+                >
+                  {formatTagLabel(item)}
                 </Badge>
               ))}
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">No special features</p>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Usage Restrictions</CardTitle>
-          <CardDescription>Rules and limitations for booking this spot</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {viewSpot.restrictions.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
-              {viewSpot.restrictions.map((restriction) => (
-                <Badge key={`restriction-${restriction}`} variant="outline" className="font-medium">
-                  {formatTagLabel(restriction)}
-                </Badge>
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">No special restrictions</p>
+            <p className="text-sm text-muted-foreground">No special restrictions or features</p>
           )}
         </CardContent>
       </Card>

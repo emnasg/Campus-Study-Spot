@@ -87,6 +87,7 @@ export interface Spot {
   media: SpotMedia[];
   createdAt: string;
   updatedAt: string;
+  description?: string; // Optional description field for Spot
 }
 
 export interface SpotHistoryEntry {

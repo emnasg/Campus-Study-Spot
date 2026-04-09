@@ -663,40 +663,17 @@ export default function SpotListSurface({
 
                     <div>
                       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                        Feature Tags
+                        Restrictions + Features
                       </p>
                       <div className="mt-2 flex flex-wrap gap-2">
-                        {spot.experienceFeatures.length > 0 ? (
-                          spot.experienceFeatures.map((feature) => (
+                        {spot.restrictions.concat(spot.experienceFeatures).length > 0 ? (
+                          spot.restrictions.concat(spot.experienceFeatures).map((item, idx) => (
                             <Badge
-                              key={`${spot.id}-feature-${feature}`}
-                              variant="secondary"
+                              key={`${spot.id}-restriction-feature-${item}-${idx}`}
+                              variant={spot.restrictions.includes(item) ? 'outline' : 'secondary'}
                               className="font-medium"
                             >
-                              {formatTagLabel(feature)}
-                            </Badge>
-                          ))
-                        ) : (
-                          <Badge variant="outline" className="text-muted-foreground">
-                            None
-                          </Badge>
-                        )}
-                      </div>
-                    </div>
-
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                        Restrictions
-                      </p>
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {spot.restrictions.length > 0 ? (
-                          spot.restrictions.map((restriction) => (
-                            <Badge
-                              key={`${spot.id}-restriction-${restriction}`}
-                              variant="outline"
-                              className="font-medium"
-                            >
-                              {formatTagLabel(restriction)}
+                              {formatTagLabel(item)}
                             </Badge>
                           ))
                         ) : (

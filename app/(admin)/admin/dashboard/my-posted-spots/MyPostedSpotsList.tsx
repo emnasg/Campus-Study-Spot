@@ -410,30 +410,26 @@ export default function MyPostedSpotsList({
 
               {(spot.restrictions.length > 0 || spot.experienceFeatures.length > 0) && (
                 <div className="space-y-2 border-t border-border pt-4">
-                  {spot.restrictions.length > 0 && (
-                    <div>
-                      <p className="text-xs font-medium text-muted-foreground">Restrictions</p>
-                      <div className="mt-1 flex flex-wrap gap-1">
-                        {spot.restrictions.map((r) => (
-                          <Badge key={r} variant="outline" className="text-xs">
-                            {r}
-                          </Badge>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  {spot.experienceFeatures.length > 0 && (
-                    <div>
-                      <p className="text-xs font-medium text-muted-foreground">Premium Features</p>
-                      <div className="mt-1 flex flex-wrap gap-1">
-                        {spot.experienceFeatures.map((f) => (
-                          <Badge key={f} variant="secondary" className="text-xs">
-                            {f}
-                          </Badge>
-                        ))}
-                      </div>
-                    </div>
-                  )}
+                  <p className="text-xs font-medium text-muted-foreground">
+                    Restrictions + Features
+                  </p>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {spot.restrictions.concat(spot.experienceFeatures).length > 0 ? (
+                      spot.restrictions.concat(spot.experienceFeatures).map((item, idx) => (
+                        <Badge
+                          key={`restriction-feature-${item}-${idx}`}
+                          variant={spot.restrictions.includes(item) ? 'outline' : 'secondary'}
+                          className="text-xs"
+                        >
+                          {item}
+                        </Badge>
+                      ))
+                    ) : (
+                      <Badge variant="outline" className="text-xs text-muted-foreground">
+                        None
+                      </Badge>
+                    )}
+                  </div>
                 </div>
               )}
 
