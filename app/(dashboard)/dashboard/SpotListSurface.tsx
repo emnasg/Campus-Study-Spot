@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { buildSpotFiltersQuery, useSpotFilters } from '@/hooks/useSpotFilters';
 import type { ApiError, ApiResponse, Spot, SpotStatus, SpotType } from '@/types';
 import { formatTimeForDisplay, isWithinOperatingHoursNow } from '@/lib/utils/operating-hours';
 
@@ -50,34 +51,6 @@ const getApiErrorMessage = (payload: unknown): string | null => {
   return typeof candidate.message === 'string' && candidate.message.length > 0
     ? candidate.message
     : null;
-};
-
-const parseSpotFilters = (searchParams: URLSearchParams): SpotFilters => {
-  const spotType = searchParams.get('spotType') as SpotType | null;
-  const status = searchParams.get('status') as SpotStatus | null;
-  const time = searchParams.get('time');
-  const restrictions = searchParams.getAll('restriction').filter(Boolean);
-
-  return {
-    spotType: spotType ?? undefined,
-    status: status ?? undefined,
-    time: time ?? undefined,
-    restrictions,
-  };
-};
-
-const buildSpotFiltersQuery = (filters: SpotFilters): string => {
-  const params = new URLSearchParams();
-
-  if (filters.spotType) params.set('spotType', filters.spotType);
-  if (filters.status) params.set('status', filters.status);
-  if (filters.time) params.set('time', filters.time);
-  for (const restriction of filters.restrictions) {
-    params.append('restriction', restriction);
-  }
-
-  const queryString = params.toString();
-  return queryString ? `?${queryString}` : '';
 };
 
 const fetchSpots = async (signal: AbortSignal, filters: SpotFilters): Promise<Spot[]> => {
@@ -202,63 +175,36 @@ export default function SpotListSurface({
   const [spots, setSpots] = useState<Spot[]>(scenario === 'success' ? (scenarioSpots ?? []) : []);
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [errorMessage, setErrorMessage] = useState('');
-  const [filters, setFilters] = useState<SpotFilters>(() => parseSpotFilters(searchParams));
+  const { filters, toggleSpotType, toggleStatus, changeTime, toggleRestriction, resetFilters } =
+    useSpotFilters({
+      initialSearchParams: searchParams,
+      pathname,
+      replace: (href: string) => {
+        router.replace(href, { scroll: false });
+      },
+    });
   const [searchQuery, setSearchQuery] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const filterDropdownRef = useRef<HTMLDivElement | null>(null);
 
-  const updateUrlFilters = useCallback(
-    (nextFilters: SpotFilters) => {
-      const query = buildSpotFiltersQuery(nextFilters);
-      router.replace(`${pathname}${query}`, { scroll: false });
-    },
-    [pathname, router]
-  );
-
   const handleSpotTypeToggle = (spotType: SpotType): void => {
-    const nextFilters: SpotFilters = {
-      ...filters,
-      spotType: filters.spotType === spotType ? undefined : spotType,
-    };
-    setFilters(nextFilters);
-    updateUrlFilters(nextFilters);
+    toggleSpotType(spotType);
   };
 
   const handleStatusToggle = (status: SpotStatus): void => {
-    const nextFilters: SpotFilters = {
-      ...filters,
-      status: filters.status === status ? undefined : status,
-    };
-    setFilters(nextFilters);
-    updateUrlFilters(nextFilters);
+    toggleStatus(status);
   };
 
   const handleTimeChange = (time: string): void => {
-    const normalized = time ? `${time}:00` : undefined;
-    const nextFilters: SpotFilters = {
-      ...filters,
-      time: normalized,
-    };
-    setFilters(nextFilters);
-    updateUrlFilters(nextFilters);
+    changeTime(time);
   };
 
   const handleRestrictionToggle = (restriction: string): void => {
-    const nextRestrictions = filters.restrictions.includes(restriction)
-      ? filters.restrictions.filter((value) => value !== restriction)
-      : [...filters.restrictions, restriction];
-    const nextFilters: SpotFilters = {
-      ...filters,
-      restrictions: nextRestrictions,
-    };
-    setFilters(nextFilters);
-    updateUrlFilters(nextFilters);
+    toggleRestriction(restriction);
   };
 
   const handleResetFilters = (): void => {
-    const nextFilters: SpotFilters = { restrictions: [] };
-    setFilters(nextFilters);
-    updateUrlFilters(nextFilters);
+    resetFilters();
   };
 
   const handleRetry = (): void => {

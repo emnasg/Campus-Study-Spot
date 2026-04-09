@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import SpotDetailSurface from '../SpotDetailSurface';
 
@@ -34,7 +35,27 @@ export default async function SpotDetailPage({
   }
 
   return (
-    <div>
+    <div className="space-y-4">
+      <nav aria-label="Breadcrumb" className="px-1">
+        <ol className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          <li>
+            <Link href="/dashboard" className="hover:text-foreground">
+              Dashboard
+            </Link>
+          </li>
+          <li aria-hidden="true">/</li>
+          <li>
+            <Link href="/dashboard" className="hover:text-foreground">
+              Browse Spots
+            </Link>
+          </li>
+          <li aria-hidden="true">/</li>
+          <li aria-current="page" className="text-foreground">
+            Spot Details
+          </li>
+        </ol>
+      </nav>
+
       <SpotDetailSurface spotId={id} />
     </div>
   );

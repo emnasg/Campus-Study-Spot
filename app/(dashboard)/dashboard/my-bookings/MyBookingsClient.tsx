@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useOptimisticList } from '@/hooks/useOptimisticList';
 import { useToast } from '@/components/ui/toast';
 import { toIsoTimestampInTimeZone } from '@/lib/utils/operating-hours';
 import type { ApiError, ApiResponse, Booking, BookingStatus, BookingType } from '@/types';
@@ -163,9 +164,14 @@ export default function MyBookingsClient({
     return scenarioBookings;
   }, [bookings, isLive, scenario, scenarioBookings]);
 
+  const { items: optimisticBookings, addItem: addOptimisticBooking } = useOptimisticList(
+    sourceBookings,
+    (booking) => booking.id
+  );
+
   const activeBookings = useMemo(
-    () => sourceBookings.filter((booking) => activeBookingStatuses.includes(booking.status)),
-    [sourceBookings]
+    () => optimisticBookings.filter((booking) => activeBookingStatuses.includes(booking.status)),
+    [optimisticBookings]
   );
 
   const validateForm = useCallback(
@@ -290,6 +296,10 @@ export default function MyBookingsClient({
         const requiresApproval =
           createdBooking?.status === 'pending_approval' || createdBooking?.bookingType === 'group';
 
+        if (createdBooking) {
+          addOptimisticBooking(createdBooking);
+        }
+
         showToast({
           variant: 'success',
           title: requiresApproval ? 'Approval required' : 'Booking confirmed',
@@ -317,7 +327,7 @@ export default function MyBookingsClient({
         setIsSubmitting(false);
       }
     },
-    [formState, loadBookings, selectedSpotId, showToast, validateForm]
+    [addOptimisticBooking, formState, loadBookings, selectedSpotId, showToast, validateForm]
   );
 
   return (

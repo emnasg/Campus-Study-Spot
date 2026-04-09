@@ -1,12 +1,15 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/components/ui/toast';
+import { useOptimisticList } from '@/hooks/useOptimisticList';
+import { useUrlListState } from '@/hooks/useUrlListState';
 import type { ApiResponse, SpotMineSummaryItem, SpotStatus } from '@/types';
 import {
   formatOperatingWindowForDisplay,
@@ -32,6 +35,14 @@ const spotStatusColors: Record<SpotStatus, string> = {
   maintenance: 'destructive',
 };
 
+type ViewScenario = 'live' | 'loading' | 'error' | 'empty' | 'success';
+
+export interface MyPostedSpotsListProps {
+  scenario?: ViewScenario;
+  scenarioSummaries?: SpotMineSummaryItem[];
+  scenarioErrorMessage?: string;
+}
+
 function getEffectiveStatusDisplay(spot: SpotMineSummaryItem['spot']): {
   label: string;
   variant: string;
@@ -52,14 +63,45 @@ function getEffectiveStatusDisplay(spot: SpotMineSummaryItem['spot']): {
   };
 }
 
-export default function MyPostedSpotsList() {
+export default function MyPostedSpotsList({
+  scenario = 'live',
+  scenarioSummaries = [],
+  scenarioErrorMessage,
+}: MyPostedSpotsListProps) {
+  const isLive = scenario === 'live';
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const { showToast } = useToast();
-  const [spotSummaries, setSpotSummaries] = useState<SpotMineSummaryItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [spotSummaries, setSpotSummaries] = useState<SpotMineSummaryItem[]>(
+    scenario === 'success' ? scenarioSummaries : []
+  );
+  const {
+    items: optimisticSpotSummaries,
+    removeById: removeOptimisticSpot,
+    setItems: setOptimisticSpots,
+  } = useOptimisticList(spotSummaries, (summary) => summary.spot.id);
+  const {
+    state: listState,
+    setQuery,
+    setSort,
+    setStatus,
+  } = useUrlListState({
+    pathname,
+    initialSearchParams: searchParams,
+    replace: (href) => {
+      router.replace(href, { scroll: false });
+    },
+  });
+  const [isLoading, setIsLoading] = useState(isLive);
   const [error, setError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!isLive) {
+      return;
+    }
+
     const fetchSpots = async () => {
       try {
         const response = await fetch('/api/spots/mine/summary');
@@ -67,7 +109,9 @@ export default function MyPostedSpotsList() {
           throw new Error('Failed to fetch spots');
         }
         const payload = (await response.json()) as ApiResponse<SpotMineSummaryItem[]>;
-        setSpotSummaries(payload.data ?? []);
+        const nextSummaries = payload.data ?? [];
+        setSpotSummaries(nextSummaries);
+        setOptimisticSpots(nextSummaries);
       } catch (err) {
         console.error('Error fetching spots:', err);
         setError('Failed to load your spots');
@@ -82,7 +126,30 @@ export default function MyPostedSpotsList() {
     };
 
     fetchSpots();
-  }, [showToast]);
+  }, [isLive, setOptimisticSpots, showToast]);
+
+  const viewLoading = isLive ? isLoading : scenario === 'loading';
+  const viewError = isLive
+    ? error
+    : scenario === 'error'
+      ? (scenarioErrorMessage ?? 'Failed to load your spots')
+      : null;
+
+  const sourceSummaries = useMemo(() => {
+    if (isLive) {
+      return optimisticSpotSummaries;
+    }
+
+    if (scenario === 'empty') {
+      return [];
+    }
+
+    if (scenario === 'success') {
+      return scenarioSummaries;
+    }
+
+    return [];
+  }, [isLive, optimisticSpotSummaries, scenario, scenarioSummaries]);
 
   const handleDelete = async (spotId: string) => {
     if (!window.confirm('Are you sure? This action cannot be undone.')) {
@@ -90,6 +157,8 @@ export default function MyPostedSpotsList() {
     }
 
     setIsDeleting(spotId);
+    const snapshot = optimisticSpotSummaries;
+    removeOptimisticSpot(spotId);
 
     try {
       const response = await fetch(`/api/spots/${spotId}`, {
@@ -108,6 +177,7 @@ export default function MyPostedSpotsList() {
       });
     } catch (err) {
       console.error('Error deleting spot:', err);
+      setOptimisticSpots(snapshot);
       showToast({
         variant: 'error',
         title: 'Error',
@@ -118,7 +188,36 @@ export default function MyPostedSpotsList() {
     }
   };
 
-  if (isLoading) {
+  const visibleSpotSummaries = useMemo(() => {
+    const query = listState.query.trim().toLowerCase();
+
+    const filtered = sourceSummaries.filter((summary) => {
+      const titleMatch = summary.spot.title.toLowerCase().includes(query);
+      const locationMatch = summary.spot.location.toLowerCase().includes(query);
+      const matchesQuery = query.length === 0 ? true : titleMatch || locationMatch;
+
+      const matchesStatus =
+        listState.status === 'all' ? true : summary.spot.status === listState.status;
+
+      return matchesQuery && matchesStatus;
+    });
+
+    const sorted = [...filtered];
+    if (listState.sort === 'title') {
+      sorted.sort((a, b) => a.spot.title.localeCompare(b.spot.title));
+      return sorted;
+    }
+
+    sorted.sort((a, b) => {
+      const left = new Date(a.spot.createdAt).getTime();
+      const right = new Date(b.spot.createdAt).getTime();
+      return listState.sort === 'oldest' ? left - right : right - left;
+    });
+
+    return sorted;
+  }, [listState.query, listState.sort, listState.status, sourceSummaries]);
+
+  if (viewLoading) {
     return (
       <div className="space-y-4">
         {[1, 2, 3].map((i) => (
@@ -136,15 +235,15 @@ export default function MyPostedSpotsList() {
     );
   }
 
-  if (error) {
+  if (viewError) {
     return (
       <Card className="border-destructive bg-destructive/10">
-        <CardContent className="pt-6 text-destructive">{error}</CardContent>
+        <CardContent className="pt-6 text-destructive">{viewError}</CardContent>
       </Card>
     );
   }
 
-  if (spotSummaries.length === 0) {
+  if (sourceSummaries.length === 0) {
     return (
       <Card>
         <CardContent className="pt-12 text-center">
@@ -162,7 +261,83 @@ export default function MyPostedSpotsList() {
 
   return (
     <div className="space-y-4">
-      {spotSummaries.map((summary) => {
+      <Card>
+        <CardContent className="pt-5">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-[2fr_1fr_1fr]">
+            <div className="space-y-1">
+              <label
+                htmlFor="posted-spot-query"
+                className="text-xs font-semibold text-muted-foreground"
+              >
+                Search
+              </label>
+              <input
+                id="posted-spot-query"
+                type="search"
+                value={listState.query}
+                onChange={(event) => setQuery(event.target.value)}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                placeholder="Search by title or location"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label
+                htmlFor="posted-spot-status"
+                className="text-xs font-semibold text-muted-foreground"
+              >
+                Status
+              </label>
+              <select
+                id="posted-spot-status"
+                value={listState.status}
+                onChange={(event) => setStatus(event.target.value)}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              >
+                <option value="all">All statuses</option>
+                <option value="draft">Draft</option>
+                <option value="available">Available</option>
+                <option value="pending_approval">Pending Approval</option>
+                <option value="reserved">Reserved</option>
+                <option value="in_use">In Use</option>
+                <option value="maintenance">Maintenance</option>
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label
+                htmlFor="posted-spot-sort"
+                className="text-xs font-semibold text-muted-foreground"
+              >
+                Sort
+              </label>
+              <select
+                id="posted-spot-sort"
+                value={listState.sort}
+                onChange={(event) => setSort(event.target.value as 'newest' | 'oldest' | 'title')}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              >
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="title">Title (A-Z)</option>
+              </select>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {visibleSpotSummaries.length === 0 ? (
+        <Card>
+          <CardContent className="pt-8">
+            <h3 className="text-lg font-medium text-foreground">No matching spots</h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Try a different search, status filter, or sort option.
+            </p>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {visibleSpotSummaries.map((summary) => {
         const spot = summary.spot;
         const statusDisplay = getEffectiveStatusDisplay(spot);
 
