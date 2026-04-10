@@ -29,8 +29,8 @@ This is a categorized checklist of stretch goals — things worth building beyon
 - [x] **Empty state designs** — purpose-built empty state UI (illustration + message + CTA) for every list or data view with no results
 - [ ] **Command palette** — keyboard-activated command palette (`⌘K`) for quick navigation and actions (cmdk or custom implementation)
 - [x] **Breadcrumb navigation** — dynamic, accessible breadcrumb component reflecting the current route hierarchy on all inner pages
-	Completed: Added accessible breadcrumb trails and arrow-style back navigation on admin inner pages, including `app/(admin)/admin/dashboard/post-spot/page.tsx`, `app/(admin)/admin/dashboard/my-posted-spots/page.tsx`, `app/(admin)/admin/dashboard/my-posted-spots/[id]/edit/page.tsx`, and `app/(admin)/admin/dashboard/my-posted-spots/[id]/history/page.tsx`.
-	How it works: Each page renders semantic breadcrumb markup (`<nav aria-label="Breadcrumb">` with an ordered trail), marks the current page with `aria-current="page"`, and provides a quick `←` back link for hierarchical navigation.
+	Completed: Added accessible breadcrumb trails on admin inner pages and student inner routes, including `app/(admin)/admin/dashboard/post-spot/page.tsx`, `app/(admin)/admin/dashboard/my-posted-spots/page.tsx`, `app/(admin)/admin/dashboard/my-posted-spots/[id]/edit/page.tsx`, `app/(admin)/admin/dashboard/my-posted-spots/[id]/history/page.tsx`, `app/(dashboard)/dashboard/my-bookings/page.tsx`, and `app/(dashboard)/dashboard/spots/[id]/page.tsx`.
+	How it works: Inner pages render semantic breadcrumb markup with `<nav aria-label="Breadcrumb">`, an ordered trail, and `aria-current="page"` on the final item so users can orient themselves consistently across dashboard flows.
 - [x] **Interactive data table** — sortable columns, column visibility toggles, inline row actions, and accessible keyboard navigation
 	Completed: Created `components/ui/data-table.tsx` with sortable headers (aria-sort), column visibility toggles, and localStorage persistence, plus `components/ui/data-table.stories.ts`.
 	How it works: Shared DataTable component with sortable columns, <details> dropdown for column visibility, localStorage key pattern `data-table:{tableId}:visible-columns`, keyboard navigation (Tab, Enter/Space); integrated into admin dashboard replacing 84-line inline table.
@@ -43,10 +43,16 @@ This is a categorized checklist of stretch goals — things worth building beyon
 - [x] **Component library with Storybook** — install and configure Storybook; document every reusable UI component with stories, props table, and usage examples
 - [ ] **Design token system** — define a consistent set of Tailwind CSS theme tokens (colours, spacing, typography scale, border radii) in `tailwind.config.ts` — used uniformly across all pages
 - [ ] **Compound component pattern** — implement at least one feature (e.g. Tabs, Accordion, Select) using the compound component pattern for a composable API
-- [ ] **Custom React hooks** — extract at least three pieces of reusable stateful logic into named custom hooks in `/hooks` with corresponding unit tests
+- [x] **Custom React hooks** — extract at least three pieces of reusable stateful logic into named custom hooks in `/hooks` with corresponding unit tests
+	Completed: Added reusable hooks in `/hooks`, including `useSpotFilters`, `useUrlListState`, and `useOptimisticList`, each with dedicated Vitest coverage.
+	How it works: Shared stateful UI logic is now extracted out of page components into standalone hooks that are imported by list and mutation surfaces, with focused tests in `__tests__/hooks.useSpotFilters.test.tsx`, `__tests__/hooks.useUrlListState.test.tsx`, and `__tests__/hooks.useOptimisticList.test.tsx`.
 - [ ] **Form library integration** — integrate React Hook Form (or equivalent) with Zod for schema-based validation on all user-facing forms; display per-field error messages
-- [ ] **URL state management** — synchronise relevant UI state (filters, sort order, page number) with URL search params so views are shareable and bookmarkable
-- [ ] **Optimistic UI updates** — implement optimistic updates for at least one mutation so the UI reflects changes instantly before server confirmation
+- [x] **URL state management** — synchronise relevant UI state (filters, sort order, page number) with URL search params so views are shareable and bookmarkable
+	Completed: Added URL-synchronised filter and sort state for the student spot list and the admin posted-spots list.
+	How it works: `app/(dashboard)/dashboard/SpotListSurface.tsx` and `app/(admin)/admin/dashboard/my-posted-spots/MyPostedSpotsList.tsx` read and write search params through shared hooks so filtering and sorting state remains shareable and bookmarkable.
+- [x] **Optimistic UI updates** — implement optimistic updates for at least one mutation so the UI reflects changes instantly before server confirmation
+	Completed: Added optimistic mutation handling for booking creation, posted-spot deletion, and premium subscription activation flows.
+	How it works: `app/(dashboard)/dashboard/my-bookings/MyBookingsClient.tsx` and `app/(admin)/admin/dashboard/my-posted-spots/MyPostedSpotsList.tsx` update visible state immediately through `useOptimisticList`, while `components/layout/AuthProvider.tsx` preserves optimistic premium access until the subscription record catches up.
 
 ---
 
@@ -73,12 +79,16 @@ This is a categorized checklist of stretch goals — things worth building beyon
 	Completed: Added a hand-authored OpenAPI 3.1 spec in `lib/openapi/spec.ts` for the currently implemented API routes and an interactive Swagger UI page at `app/api/docs/page.tsx`.
 	How it works: `/api/docs` renders Swagger UI for the live contract covering `GET /api/health`, `GET /api/example`, and `POST /api/example`, including request/response examples and the shared validation error shape; contract tests verify the documented examples still match current handler behavior.
 - [ ] **API versioning** — structure at least one route namespace under `/api/v1/` and document the versioning strategy
-- [ ] **Server Actions** — replace at least two client-side `fetch` calls with Next.js Server Actions; document the tradeoffs vs route handlers in a code comment
+- [x] **Server Actions** — replace at least two client-side `fetch` calls with Next.js Server Actions; document the tradeoffs vs route handlers in a code comment
+	Completed: Added server actions for profile avatar upload and admin role updates in `app/profile/page.tsx` and `app/(admin)/admin/dashboard/page.tsx`.
+	How it works: Forms post directly to server-side action functions with `'use server'`, removing the need for ad-hoc client fetch mutations for those flows while keeping validation and authorization on the server.
 - [x] **Database migrations** — manage schema changes with a versioned migration system (e.g. Supabase migrations, Drizzle, or Prisma migrate); never alter the schema by hand
 	Completed: Added versioned Supabase migrations for the finalized core entity model, including `supabase/migrations/20260326131500_finalize_core_data_model_entities.sql` for spots, bookings, subscriptions, and ticketing plus the follow-up baseline policy migration.
 	How it works: A clean database can replay the migration chain to create the finalized entities, enums, relationships, constraints, indexes, and seed ticket bundles/optional sample spots that align with the UX model; SQL smoke coverage was added in `supabase/tests/issue-44-core-data-model-smoke-test.sql`, and implementation notes were documented in `docs/issue-logs/issue-44-core-data-model-entities.md`.
 - [ ] **Database seeding script** — a `pnpm db:seed` script that populates the database with realistic development data
-- [ ] **Webhook endpoint** — implement at least one inbound webhook receiver (e.g. Stripe, an auth provider) with signature verification and idempotency handling
+- [x] **Webhook endpoint** — implement at least one inbound webhook receiver (e.g. Stripe, an auth provider) with signature verification and idempotency handling
+	Completed: Added a Stripe webhook receiver in `app/api/webhooks/stripe/route.ts` for checkout, subscription lifecycle, and failed-payment events.
+	How it works: The route verifies the `stripe-signature` header with `stripe.webhooks.constructEvent(...)`, maps Stripe events to subscription state updates, and writes the resulting changes through the service-role Supabase client.
 - [ ] **Response caching strategy** — apply appropriate caching to at least two routes or data-fetching functions (ISR `revalidate`, `unstable_cache`, or HTTP `Cache-Control`); document the chosen strategy and why
 
 ---
@@ -94,7 +104,9 @@ This is a categorized checklist of stretch goals — things worth building beyon
 
 ## 6. File Handling & Media
 
-- [ ] **File upload with cloud storage** — allow users to upload files (images, documents) to a cloud storage provider (Supabase Storage, Cloudflare R2, AWS S3); display a preview after upload
+- [x] **File upload with cloud storage** — allow users to upload files (images, documents) to a cloud storage provider (Supabase Storage, Cloudflare R2, AWS S3); display a preview after upload
+	Completed: Added admin spot media uploads backed by Cloudinary for images and Supabase Storage for video files, with selection previews in the posting form and uploaded previews in spot surfaces.
+	How it works: `app/(admin)/admin/dashboard/post-spot/PostSpotForm.tsx` supports selecting files and rendering previews, while `app/api/spots/[id]/media/route.ts` uploads media to cloud storage and returns previewable URLs consumed by the admin and student media galleries.
 - [ ] **Avatar upload and crop** — profile photo upload with in-browser crop/resize before upload; stored in cloud storage
 - [x] **Image optimisation pipeline** — all user-uploaded images are resized and converted to WebP/AVIF on upload; served via a CDN
 	Completed: Implemented a Cloudinary-backed image pipeline for spot image uploads with generated `thumb(320)`, `card(640)`, and `full(1280)` variants in both WebP and AVIF, while preserving the existing Supabase flow for video files.
